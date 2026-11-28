@@ -552,11 +552,13 @@ public class ChatServiceImpl implements ChatService {
         if (!groups.contains(ToolRouter.Group.GITHUB)) {
             offered.add("github");
         }
-        if (!groups.contains(ToolRouter.Group.TRELLO)) {
-            offered.add("trello_read");
-        }
         if (!groups.contains(ToolRouter.Group.TRELLO_WRITE)) {
-            offered.add("trello_write");
+            EnableTools.TRELLO_TOOLS.forEach((group, names) -> {
+                if (!groups.contains(ToolRouter.Group.TRELLO)
+                        || names.stream().anyMatch(name -> name.startsWith("trelloWrite"))) {
+                    offered.add(group);
+                }
+            });
         }
         if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
             offered.add("documents");
@@ -570,19 +572,20 @@ public class ChatServiceImpl implements ChatService {
     private String groupRules(String group, Set<ToolRouter.Group> attached) {
         return switch (group) {
             case "github" -> githubGuide;
-            case "trello_read", "trello_write" -> attached.contains(ToolRouter.Group.TRELLO) ? "" : trelloGuide;
-            default -> "";
+            default -> EnableTools.TRELLO_TOOLS.containsKey(group) && !attached.contains(ToolRouter.Group.TRELLO)
+                    ? trelloGuide : "";
         };
     }
 
     private List<ToolCallback> groupTools(String group, String email) {
         return switch (group) {
             case "github" -> UntrustedToolCallback.wrap(List.of(ToolCallbacks.from(githubApiTools)));
-            case "trello_read" -> UntrustedToolCallback.wrap(trelloTools(email, false));
-            case "trello_write" -> UntrustedToolCallback.wrap(trelloTools(email, true));
             case "documents" -> documentTools(ToolRouter.DOCUMENT_TOOLS);
             case "image" -> imageToolCallbacks;
-            default -> List.of();
+            default -> UntrustedToolCallback.wrap(trelloMcpService.toolsFor(email).stream()
+                    .filter(tool -> EnableTools.TRELLO_TOOLS.getOrDefault(group, Set.of())
+                            .contains(tool.getToolDefinition().name()))
+                    .toList());
         };
     }
 

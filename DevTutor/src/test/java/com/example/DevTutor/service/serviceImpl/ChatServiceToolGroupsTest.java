@@ -13,15 +13,19 @@ class ChatServiceToolGroupsTest {
 
     @Test
     void plainTutoringOffersEveryGroup() {
-        assertEquals(List.of("github", "trello_read", "trello_write", "documents", "image"),
+        assertEquals(List.of("github", "trello_boards", "trello_cards", "trello_card_changes",
+                        "trello_board_changes", "trello_checklists", "trello_inbox", "trello_planner",
+                        "documents", "image"),
                 ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7)));
     }
 
     @Test
     void attachedGroupsAreNotOfferedAgain() {
-        assertEquals(List.of("trello_read", "trello_write", "image"),
+        assertEquals(List.of("trello_boards", "trello_cards", "trello_card_changes", "trello_board_changes",
+                        "trello_checklists", "trello_inbox", "trello_planner", "image"),
                 ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.GITHUB, Group.DOCUMENTS)));
-        assertEquals(List.of("github", "trello_write", "documents", "image"),
+        assertEquals(List.of("github", "trello_card_changes", "trello_board_changes", "trello_checklists",
+                        "trello_inbox", "trello_planner", "documents", "image"),
                 ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7, Group.TRELLO)));
         assertEquals(List.of("github", "documents", "image"),
                 ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.TRELLO, Group.TRELLO_WRITE)));

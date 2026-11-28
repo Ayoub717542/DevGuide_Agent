@@ -23,7 +23,8 @@ class EnableToolsTest {
 
     private static Map<String, String> available() {
         Map<String, String> groups = new LinkedHashMap<>();
-        groups.put("trello_write", "## Trello rules");
+        groups.put("trello_card_changes", "## Trello rules");
+        groups.put("trello_cards", "## Trello rules");
         groups.put("image", "");
         return groups;
     }
@@ -36,8 +37,21 @@ class EnableToolsTest {
     void enablingAGroupReturnsItsNameAndRules() {
         ToolCallback tool = EnableTools.create(AVAILABLE);
 
-        assertEquals(Map.of("enabled", "trello_write", "instructions", "## Trello rules"), result(tool, "trello_write"));
+        assertEquals(Map.of("enabled", "trello_card_changes", "instructions", "## Trello rules"), result(tool, "trello_card_changes"));
         assertEquals(Map.of("enabled", "image", "instructions", ""), result(tool, "image"));
+    }
+
+    @Test
+    void sameRulesAreSentOnlyOnce() {
+        ToolCallback tool = EnableTools.create(AVAILABLE);
+
+        assertEquals("## Trello rules", result(tool, "trello_card_changes").get("instructions"));
+        assertEquals("", result(tool, "trello_cards").get("instructions"));
+    }
+
+    @Test
+    void everyTrelloGroupIsDescribed() {
+        assertTrue(EnableTools.GROUPS.keySet().containsAll(EnableTools.TRELLO_TOOLS.keySet()));
     }
 
     @Test
@@ -50,14 +64,14 @@ class EnableToolsTest {
         assertEquals(false, unknown.get("success"));
         assertFalse(unknown.containsKey("enabled"));
         assertEquals(false, attached.get("success"));
-        assertTrue(attached.get("error").toString().contains("trello_write"));
+        assertTrue(attached.get("error").toString().contains("trello_card_changes"));
     }
 
     @Test
     void descriptionListsOnlyGroupsThatAreNotAttached() {
         String description = EnableTools.create(AVAILABLE).getToolDefinition().description();
 
-        assertTrue(description.contains("- trello_write: "));
+        assertTrue(description.contains("- trello_card_changes: "));
         assertTrue(description.contains("- image: "));
         assertFalse(description.contains("github"));
         assertFalse(description.contains("documents"));
@@ -65,9 +79,9 @@ class EnableToolsTest {
 
     @Test
     void resultIsUnderstoodByToolGroupAdvisor() {
-        String output = EnableTools.create(AVAILABLE).call("{\"group\":\"trello_write\"}");
+        String output = EnableTools.create(AVAILABLE).call("{\"group\":\"trello_card_changes\"}");
 
-        assertEquals(Set.of("trello_write"), ToolGroupAdvisor.enabledGroups(List.of(
+        assertEquals(Set.of("trello_card_changes"), ToolGroupAdvisor.enabledGroups(List.of(
                 new UserMessage("zid lia carte"),
                 ToolResponseMessage.builder()
                         .responses(List.of(new ToolResponseMessage.ToolResponse("1", "enableTools", output)))
