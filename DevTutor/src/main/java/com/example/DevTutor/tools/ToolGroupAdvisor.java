@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class ToolGroupAdvisor extends ToolCallingAdvisor {
 
@@ -61,7 +62,7 @@ public class ToolGroupAdvisor extends ToolCallingAdvisor {
         tools.forEach(tool -> names.add(tool.getToolDefinition().name()));
         int before = tools.size();
         for (String group : groups) {
-            if (groupTools.get(group) instanceof List<?> groupList) {
+            if (groupTools.get(group) instanceof Supplier<?> supplier && supplier.get() instanceof List<?> groupList) {
                 for (Object item : groupList) {
                     if (item instanceof ToolCallback tool && names.add(tool.getToolDefinition().name())) {
                         tools.add(tool);

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ToolGroupAdvisorTest {
 
     private final AtomicInteger boardCalls = new AtomicInteger();
+    private final AtomicInteger trelloLoads = new AtomicInteger();
     private final ToolCallback enableTools = tool("enableTools", input -> "{\"enabled\":\"trello_read\"}");
     private final ToolCallback readBoard = tool("trelloReadBoard", input -> {
         boardCalls.incrementAndGet();
@@ -93,7 +95,10 @@ class ToolGroupAdvisorTest {
                 .prompt()
                 .user("werini les tableaux dyali")
                 .tools(enableTools)
-                .advisors(a -> a.param(ToolGroupAdvisor.GROUP_TOOLS, Map.of("trello_read", List.of(readBoard))));
+                .advisors(a -> a.param(ToolGroupAdvisor.GROUP_TOOLS, Map.of("trello_read", (Supplier<List<ToolCallback>>) () -> {
+                    trelloLoads.incrementAndGet();
+                    return List.of(readBoard);
+                })));
     }
 
     @Test
@@ -127,6 +132,7 @@ class ToolGroupAdvisorTest {
 
         assertEquals("No tools needed", answer);
         assertEquals(0, boardCalls.get());
+        assertEquals(0, trelloLoads.get());
         assertEquals(List.of(List.of("enableTools")), model.toolsPerRound);
     }
 
