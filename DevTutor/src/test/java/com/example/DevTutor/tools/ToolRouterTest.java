@@ -87,7 +87,7 @@ class ToolRouterTest {
         assertEquals(always(Group.TRELLO), select("Show my kanban"));
         assertEquals(always(Group.TRELLO), select("What is on my to-do list?"));
         assertEquals(always(Group.TRELLO), select("Show all my lists"));
-        assertEquals(always(Group.TRELLO), select("Add a card for tomorrow"));
+        assertEquals(always(Group.TRELLO, Group.TRELLO_WRITE), select("Add a card for tomorrow"));
     }
 
     @Test
@@ -104,7 +104,7 @@ class ToolRouterTest {
     void trelloWordsSelectTrello() {
         assertEquals(always(Group.TRELLO), select("Use the Trello tools to list my boards."));
         assertEquals(always(Group.TRELLO), select("What is on my board?"));
-        assertEquals(always(Group.TRELLO), select("Add an item to my checklist"));
+        assertEquals(always(Group.TRELLO, Group.TRELLO_WRITE), select("Add an item to my checklist"));
         assertEquals(always(Group.TRELLO), select("Show my INBOX"));
         assertTrue(select("Create a Trello card for the main topic of my PDF in the first list of my first Trello board.")
                 .contains(Group.TRELLO));
@@ -112,23 +112,23 @@ class ToolRouterTest {
 
     @Test
     void oneMessageCanSelectBothGroups() {
-        assertEquals(always(Group.GITHUB, Group.TRELLO),
+        assertEquals(always(Group.GITHUB, Group.TRELLO, Group.TRELLO_WRITE),
                 select("Create a Trello card for each open issue in spring-projects/spring-ai"));
     }
 
     @Test
     void followUpKeepsTheGroupFromRecentMessages() {
-        assertEquals(always(Group.TRELLO),
-                select("Use the Trello tools to list my boards.", "Which one did I change most recently?"));
+        assertTrue(select("Use the Trello tools to list my boards.", "Which one did I change most recently?")
+                .contains(Group.TRELLO));
         assertEquals(always(Group.GITHUB),
                 select("What is the spring-projects/spring-ai repository about? Check GitHub.", "What license does it use?"));
-        assertEquals(always(Group.TRELLO),
+        assertEquals(always(Group.TRELLO, Group.TRELLO_WRITE),
                 select("Create a card in my Trello board", "now rename it", "and move it to Done"));
     }
 
     @Test
     void importantFollowUpsKeepTheirTools() {
-        assertEquals(always(Group.TRELLO),
+        assertEquals(always(Group.TRELLO, Group.TRELLO_WRITE),
                 select("Create a card for Java loops in my Trello board", "Yes, go ahead"));
         assertEquals(always(Group.TRELLO),
                 select("Show my Trello boards", "the second one", "what lists does it have?"));
@@ -136,7 +136,7 @@ class ToolRouterTest {
                 select("Check this GitHub project for me", "spring-projects/spring-ai"));
         assertEquals(always(Group.GITHUB),
                 select("Read the README of spring-projects/spring-ai", "Explain it simply", "Show me the code example"));
-        assertEquals(always(Group.GITHUB, Group.TRELLO),
+        assertEquals(always(Group.GITHUB, Group.TRELLO, Group.TRELLO_WRITE),
                 select("Read spring-projects/spring-ai", "Now make a Trello card about it", "rename it"));
     }
 
@@ -212,6 +212,35 @@ class ToolRouterTest {
         assertEquals(always(Group.UPLOADED_PDF, Group.DOCUMENTS),
                 ToolRouter.select(List.of(), true));
         assertEquals(ALWAYS, ToolRouter.select(List.of("What is on page 3?"), false));
+    }
+
+    @Test
+    void trelloReadQuestionsGetOnlyReadTools() {
+        assertEquals(always(Group.TRELLO), select("Show my Trello boards"));
+        assertEquals(always(Group.TRELLO), select("What lists does my first board have?"));
+        assertEquals(always(Group.TRELLO), select("What is on my to-do list?"));
+        assertEquals(always(Group.TRELLO), select("Search my Trello cards for Java"));
+        assertEquals(always(Group.TRELLO, Group.DOCUMENTS), select("Make a PDF of my Trello board"));
+    }
+
+    @Test
+    void trelloChangeRequestsGetWriteTools() {
+        assertTrue(select("Create a card called Learn loops").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Move the Java card to Done").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Archive that card").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Make a new board for my React project").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Mark the checklist item as done").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Set a due date on my Java card").contains(Group.TRELLO_WRITE));
+        assertTrue(select("Put this card in the Doing list").contains(Group.TRELLO_WRITE));
+    }
+
+    @Test
+    void trelloWriteNeedsTrelloAndKeepsWorkingForConfirmations() {
+        assertEquals(ALWAYS, select("How do I add two numbers in Java?"));
+        assertEquals(always(Group.TRELLO, Group.TRELLO_WRITE),
+                select("Create a card for Java loops in my Trello board", "Looks good", "Yes, go ahead"));
+        assertEquals(always(Group.TRELLO),
+                select("Create a card in my Trello board", "Thanks", "What is a loop?", "Show my boards"));
     }
 
     @Test

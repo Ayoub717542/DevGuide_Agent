@@ -22,6 +22,7 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import com.example.DevTutor.dto.quiz.ReviewResponse;
 import com.example.DevTutor.service.ReviewScheduler;
 import com.example.DevTutor.service.TrelloMcpService;
+import com.example.DevTutor.tools.ApprovalToolCallback;
 import com.example.DevTutor.tools.ToolRouter;
 import com.example.DevTutor.tools.UntrustedToolCallback;
 import java.util.stream.Collectors;
@@ -166,6 +167,13 @@ public class ChatServiceImpl implements ChatService {
             GitHub tools are not attached to this message. This does not mean GitHub is unavailable.
             If the student needs GitHub data, do not guess and never claim you checked GitHub.
             Ask them to mention GitHub or the owner/repo name in their message.
+            """;
+
+    private static final String TRELLO_WRITE_NOT_ATTACHED = """
+
+
+            Only Trello read tools are attached to this message. You cannot create, change, move or archive anything in Trello now.
+            If the student wants a change, never claim it happened; ask them to say exactly what to create or change.
             """;
 
     private static final String TRELLO_NOT_ATTACHED = """
@@ -467,6 +475,8 @@ public class ChatServiceImpl implements ChatService {
                         + (request.isDevMode() ? DEV_MODE : "")
                         + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : GITHUB_NOT_ATTACHED)
                         + (toolGroups.contains(ToolRouter.Group.TRELLO) ? trelloGuide : TRELLO_NOT_ATTACHED)
+                        + (toolGroups.contains(ToolRouter.Group.TRELLO) && !toolGroups.contains(ToolRouter.Group.TRELLO_WRITE)
+                                ? TRELLO_WRITE_NOT_ATTACHED : "")
                         + (toolGroups.contains(ToolRouter.Group.DOCUMENTS) ? "" : DOCUMENTS_NOT_ATTACHED)
                         + (toolGroups.contains(ToolRouter.Group.IMAGE) ? "" : IMAGE_NOT_ATTACHED))
                 .user(u -> {
@@ -557,7 +567,10 @@ public class ChatServiceImpl implements ChatService {
             tools.addAll(List.of(ToolCallbacks.from(githubApiTools)));
         }
         if (groups.contains(ToolRouter.Group.TRELLO)) {
-            tools.addAll(trelloMcpService.toolsFor(currentUserEmail()));
+            boolean write = groups.contains(ToolRouter.Group.TRELLO_WRITE);
+            trelloMcpService.toolsFor(currentUserEmail()).stream()
+                    .filter(tool -> write || !(tool instanceof ApprovalToolCallback))
+                    .forEach(tools::add);
         }
         return tools;
     }
