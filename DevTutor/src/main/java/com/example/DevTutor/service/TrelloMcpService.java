@@ -5,6 +5,7 @@ import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TrelloMcpService {
@@ -98,6 +101,27 @@ public class TrelloMcpService {
         client.initialize();
         userClients.put(email, client);
 
-        return SyncMcpToolCallbackProvider.builder().mcpClients(client).build();
+        SyncMcpToolCallbackProvider provider = SyncMcpToolCallbackProvider.builder().mcpClients(client).build();
+        logToolSizes(provider.getToolCallbacks());
+        return provider;
+    }
+
+    private static void logToolSizes(ToolCallback[] tools) {
+        try {
+            Map<String, Integer> sizes = Arrays.stream(tools).collect(Collectors.toMap(
+                    tool -> tool.getToolDefinition().name(),
+                    tool -> tool.getToolDefinition().name().length()
+                            + tool.getToolDefinition().description().length()
+                            + tool.getToolDefinition().inputSchema().length(),
+                    Integer::sum));
+            String details = sizes.entrySet().stream()
+                    .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                    .map(entry -> entry.getKey() + "=" + entry.getValue())
+                    .collect(Collectors.joining(", "));
+            log.info("Trello tools: count={}, total={} chars, {}",
+                    sizes.size(), sizes.values().stream().mapToInt(Integer::intValue).sum(), details);
+        } catch (RuntimeException e) {
+            log.warn("Could not measure Trello tool sizes", e);
+        }
     }
 }
