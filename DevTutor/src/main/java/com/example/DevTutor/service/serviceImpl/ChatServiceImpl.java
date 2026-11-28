@@ -23,9 +23,13 @@ import com.example.DevTutor.dto.quiz.ReviewResponse;
 import com.example.DevTutor.service.ReviewScheduler;
 import com.example.DevTutor.service.TrelloMcpService;
 import com.example.DevTutor.tools.ApprovalToolCallback;
+import com.example.DevTutor.tools.EnableTools;
+import com.example.DevTutor.tools.ToolGroupAdvisor;
 import com.example.DevTutor.tools.ToolRouter;
 import com.example.DevTutor.tools.UntrustedToolCallback;
 import java.util.stream.Collectors;
+import java.util.function.Supplier;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import com.example.DevTutor.repository.QuizResultRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.example.DevTutor.service.serviceInterface.ChatService;
@@ -161,41 +165,13 @@ public class ChatServiceImpl implements ChatService {
             Any language or framework is fine, not only Java.
             """;
 
-    private static final String GITHUB_NOT_ATTACHED = """
+    private static final String TOOL_GROUPS_NOTE = """
 
 
-            GitHub tools are not attached to this message. This does not mean GitHub is unavailable.
-            If the student needs GitHub data, do not guess and never claim you checked GitHub.
-            Ask them to mention GitHub or the owner/repo name in their message.
-            """;
-
-    private static final String TRELLO_WRITE_NOT_ATTACHED = """
-
-
-            Only Trello read tools are attached to this message. You cannot create, change, move or archive anything in Trello now.
-            If the student wants a change, never claim it happened; ask them to say exactly what to create or change.
-            """;
-
-    private static final String TRELLO_NOT_ATTACHED = """
-
-
-            Trello tools are not attached to this message. This does not mean Trello is disconnected.
-            If the student needs Trello, do not guess and never claim a Trello action happened.
-            Ask them to mention Trello in their message.
-            """;
-
-    private static final String DOCUMENTS_NOT_ATTACHED = """
-
-
-            Document tools are not attached to this message, so you cannot create a PDF or Word file now.
-            Never claim a file was created. If the student wants a file, ask them to say "PDF" or "Word document" in their message.
-            """;
-
-    private static final String IMAGE_NOT_ATTACHED = """
-
-
-            The picture tool is not attached to this message, so you cannot create a picture now.
-            Never claim a picture was created. If the student wants one, ask them to say "draw" or "picture" in their message.
+            Some tool groups are not attached to this message; the enableTools tool lists them.
+            If the student needs one, in any language, call enableTools first, then use the new tools.
+            Never claim you checked GitHub or Trello, or that a file, picture or Trello change was made,
+            without a successful tool result.
             """;
 
     public ChatServiceImpl(
@@ -206,6 +182,7 @@ public class ChatServiceImpl implements ChatService {
             ImageTools imageTools,
             GithubApiTools githubApiTools,
             ChatClient.Builder builder,
+            ToolCallingManager toolCallingManager,
             ChatMemory chatMemory,
             VectorStore vectorStore,
             ConversationRepository conversationRepository,
@@ -282,7 +259,8 @@ public class ChatServiceImpl implements ChatService {
         this.chatClient = builder
                 .defaultSystem(guide)
                 .defaultTools(codeRunnerTools, learnerNoteTools)
-                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build(),
+                        new ToolGroupAdvisor(toolCallingManager))
                 .build();
     }
 
@@ -467,18 +445,26 @@ public class ChatServiceImpl implements ChatService {
         List<Advisor> requestAdvisors = toolGroups.contains(ToolRouter.Group.UPLOADED_PDF)
                 ? List.of(questionAnswerAdvisor)
                 : List.of();
+        String email = currentUserEmail();
+        Map<String, String> offeredRules = new LinkedHashMap<>();
+        Map<String, Supplier<List<ToolCallback>>> offeredTools = new LinkedHashMap<>();
+        for (String group : offeredGroups(toolGroups)) {
+            offeredRules.put(group, groupRules(group, toolGroups));
+            offeredTools.put(group, () -> groupTools(group, email));
+        }
+        List<ToolCallback> tools = allTools(toolGroups);
+        if (!offeredRules.isEmpty()) {
+            tools.add(EnableTools.create(offeredRules));
+        }
         return chatClient.prompt()
                 .system(guide + quizScores() + learnerNotes() + checkpoint(conversation.getId())
                         + preferences()
                         + (firstMessage ? dueReviews(request.getContent()) : "")
                         + (request.isHintMode() ? HINT_MODE : "")
                         + (request.isDevMode() ? DEV_MODE : "")
-                        + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : GITHUB_NOT_ATTACHED)
-                        + (toolGroups.contains(ToolRouter.Group.TRELLO) ? trelloGuide : TRELLO_NOT_ATTACHED)
-                        + (toolGroups.contains(ToolRouter.Group.TRELLO) && !toolGroups.contains(ToolRouter.Group.TRELLO_WRITE)
-                                ? TRELLO_WRITE_NOT_ATTACHED : "")
-                        + (toolGroups.contains(ToolRouter.Group.DOCUMENTS) ? "" : DOCUMENTS_NOT_ATTACHED)
-                        + (toolGroups.contains(ToolRouter.Group.IMAGE) ? "" : IMAGE_NOT_ATTACHED))
+                        + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : "")
+                        + (toolGroups.contains(ToolRouter.Group.TRELLO) ? trelloGuide : "")
+                        + (offeredRules.isEmpty() ? "" : TOOL_GROUPS_NOTE))
                 .user(u -> {
                     u.text(request.getContent());
                     if (media != null) {
@@ -495,11 +481,12 @@ public class ChatServiceImpl implements ChatService {
                                 QuestionAnswerAdvisor.FILTER_EXPRESSION,
                                 "conversationId == '" + conversation.getId() + "'"
                         )
+                        .param(ToolGroupAdvisor.GROUP_TOOLS, offeredTools)
                 )
-                .tools(allTools(toolGroups))
+                .tools(tools)
                 .toolContext(Map.of(
                         "conversationId", conversation.getId(),
-                        "userEmail", currentUserEmail()));
+                        "userEmail", email));
     }
 
     private void removeUnansweredQuestion(Long conversationId, Message userMessage) {
@@ -536,17 +523,67 @@ public class ChatServiceImpl implements ChatService {
 
     private List<ToolCallback> localTools(Set<ToolRouter.Group> groups) {
         List<ToolCallback> tools = new ArrayList<>();
-        for (ToolCallback tool : documentToolCallbacks) {
-            String name = tool.getToolDefinition().name();
-            if ((groups.contains(ToolRouter.Group.DOCUMENTS) && ToolRouter.DOCUMENT_TOOLS.contains(name))
-                    || (groups.contains(ToolRouter.Group.UPLOADED_PDF) && ToolRouter.UPLOADED_PDF_TOOLS.contains(name))) {
-                tools.add(tool);
-            }
+        if (groups.contains(ToolRouter.Group.DOCUMENTS)) {
+            tools.addAll(documentTools(ToolRouter.DOCUMENT_TOOLS));
+        }
+        if (groups.contains(ToolRouter.Group.UPLOADED_PDF)) {
+            tools.addAll(documentTools(ToolRouter.UPLOADED_PDF_TOOLS));
         }
         if (groups.contains(ToolRouter.Group.IMAGE)) {
             tools.addAll(imageToolCallbacks);
         }
         return tools;
+    }
+
+    private List<ToolCallback> documentTools(Set<String> names) {
+        return documentToolCallbacks.stream()
+                .filter(tool -> names.contains(tool.getToolDefinition().name()))
+                .toList();
+    }
+
+    private List<ToolCallback> trelloTools(String email, boolean write) {
+        return trelloMcpService.toolsFor(email).stream()
+                .filter(tool -> write || !(tool instanceof ApprovalToolCallback))
+                .toList();
+    }
+
+    static List<String> offeredGroups(Set<ToolRouter.Group> groups) {
+        List<String> offered = new ArrayList<>();
+        if (!groups.contains(ToolRouter.Group.GITHUB)) {
+            offered.add("github");
+        }
+        if (!groups.contains(ToolRouter.Group.TRELLO)) {
+            offered.add("trello_read");
+        }
+        if (!groups.contains(ToolRouter.Group.TRELLO_WRITE)) {
+            offered.add("trello_write");
+        }
+        if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
+            offered.add("documents");
+        }
+        if (!groups.contains(ToolRouter.Group.IMAGE)) {
+            offered.add("image");
+        }
+        return offered;
+    }
+
+    private String groupRules(String group, Set<ToolRouter.Group> attached) {
+        return switch (group) {
+            case "github" -> githubGuide;
+            case "trello_read", "trello_write" -> attached.contains(ToolRouter.Group.TRELLO) ? "" : trelloGuide;
+            default -> "";
+        };
+    }
+
+    private List<ToolCallback> groupTools(String group, String email) {
+        return switch (group) {
+            case "github" -> UntrustedToolCallback.wrap(List.of(ToolCallbacks.from(githubApiTools)));
+            case "trello_read" -> UntrustedToolCallback.wrap(trelloTools(email, false));
+            case "trello_write" -> UntrustedToolCallback.wrap(trelloTools(email, true));
+            case "documents" -> documentTools(ToolRouter.DOCUMENT_TOOLS);
+            case "image" -> imageToolCallbacks;
+            default -> List.of();
+        };
     }
 
     private List<ToolCallback> routedTools(Set<ToolRouter.Group> groups) {
@@ -567,10 +604,7 @@ public class ChatServiceImpl implements ChatService {
             tools.addAll(List.of(ToolCallbacks.from(githubApiTools)));
         }
         if (groups.contains(ToolRouter.Group.TRELLO)) {
-            boolean write = groups.contains(ToolRouter.Group.TRELLO_WRITE);
-            trelloMcpService.toolsFor(currentUserEmail()).stream()
-                    .filter(tool -> write || !(tool instanceof ApprovalToolCallback))
-                    .forEach(tools::add);
+            tools.addAll(trelloTools(currentUserEmail(), groups.contains(ToolRouter.Group.TRELLO_WRITE)));
         }
         return tools;
     }
