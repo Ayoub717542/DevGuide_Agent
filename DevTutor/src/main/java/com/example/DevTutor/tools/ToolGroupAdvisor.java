@@ -10,7 +10,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.ai.util.json.JsonParser;
+import org.springframework.ai.util.JsonHelper;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class ToolGroupAdvisor extends ToolCallingAdvisor {
+
+    private static final JsonHelper JSON = new JsonHelper();
 
     public static final String GROUP_TOOLS = "toolGroupTools";
     public static final String ENABLE_TOOLS = "enableTools";
@@ -102,7 +104,7 @@ public class ToolGroupAdvisor extends ToolCallingAdvisor {
 
     private static String enabledGroup(String responseData) {
         try {
-            Object enabled = JsonParser.fromJson(responseData, Map.class).get("enabled");
+            Object enabled = JSON.fromJson(responseData, Map.class).get("enabled");
             return enabled == null ? null : enabled.toString();
         } catch (RuntimeException e) {
             return null;

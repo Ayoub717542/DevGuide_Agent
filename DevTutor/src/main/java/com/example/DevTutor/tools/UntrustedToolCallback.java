@@ -7,7 +7,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
-import org.springframework.ai.util.json.JsonParser;
+import org.springframework.ai.util.JsonHelper;
 
 import java.util.Arrays;
 import java.util.List;
@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 public record UntrustedToolCallback(ToolCallback tool) implements ToolCallback {
+
+    private static final JsonHelper JSON = new JsonHelper();
 
     private static final Logger log = LoggerFactory.getLogger(UntrustedToolCallback.class);
 
@@ -68,7 +70,7 @@ public record UntrustedToolCallback(ToolCallback tool) implements ToolCallback {
 
     static String path(String input) {
         try {
-            Object path = JsonParser.fromJson(input, Map.class).get("path");
+            Object path = JSON.fromJson(input, Map.class).get("path");
             return path == null ? null : path.toString();
         } catch (RuntimeException e) {
             return null;
@@ -76,6 +78,6 @@ public record UntrustedToolCallback(ToolCallback tool) implements ToolCallback {
     }
 
     private String box(String result) {
-        return JsonParser.toJson(Map.of("untrusted_tool_output", clean(result)));
+        return JSON.toJson(Map.of("untrusted_tool_output", clean(result)));
     }
 }
