@@ -19,12 +19,11 @@ import org.springframework.ai.util.JsonHelper;
 
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -33,8 +32,6 @@ import java.util.stream.Collectors;
 public class TrelloMcpService {
 
     private static final JsonHelper JSON = new JsonHelper();
-
-    private static final Set<String> KEPT_FIELDS = Set.of("id", "name", "url");
 
     private static final int MAX_BOARDS_WITH_LISTS = 10;
 
@@ -92,77 +89,86 @@ public class TrelloMcpService {
             if (readBoard == null) {
                 return "";
             }
-            List<?> boards = boards(summary(readBoard.call("{\"action\":\"list\"}")));
+            Object result = parse(readBoard.call("{\"action\":\"list\"}"));
+            List<Map<?, ?>> boards = maps(find(result, "boards"));
             if (boards.isEmpty()) {
                 return "";
             }
-            List<Object> withLists = boards.stream().limit(MAX_BOARDS_WITH_LISTS).parallel()
-                    .map(board -> withLists(readBoard, board))
+            List<String> lines = IntStream.range(0, boards.size()).parallel()
+                    .mapToObj(i -> boardLines(boards.get(i),
+                            i < MAX_BOARDS_WITH_LISTS ? fullBoard(readBoard, boards.get(i)) : null))
                     .toList();
-            return JSON.toJson(withLists);
+            String summary = String.join("\n", lines);
+            if (Boolean.TRUE.equals(find(result, "hasNextPage"))) {
+                summary += "\nMore boards exist: call trelloReadBoard with action=list and the next cursor.";
+            }
+            return summary;
         } catch (RuntimeException e) {
             log.warn("Could not read Trello boards: {}", e.getClass().getSimpleName());
             return "";
         }
     }
 
-    private static Object withLists(ToolCallback readBoard, Object board) {
+    private static Object fullBoard(ToolCallback readBoard, Map<?, ?> board) {
         try {
-            if (board instanceof Map<?, ?> map && map.get("id") instanceof String id) {
-                Object full = summary(readBoard.call(JSON.toJson(Map.of("action", "get", "boardId", id))));
-                if (full != null) {
-                    return full;
-                }
+            if (board.get("id") instanceof String id) {
+                return parse(readBoard.call(JSON.toJson(Map.of("action", "get", "boardId", id))));
             }
         } catch (RuntimeException e) {
             log.warn("Could not read lists of a Trello board: {}", e.getClass().getSimpleName());
         }
-        return board;
+        return null;
     }
 
-    static Object summary(String result) {
-        return idsAndNames(parse(result));
-    }
-
-    static List<?> boards(Object summary) {
-        if (summary instanceof Map<?, ?> map) {
-            if (map.get("boards") instanceof List<?> boards) {
-                return boards;
-            }
-            return map.values().stream().map(TrelloMcpService::boards).filter(list -> !list.isEmpty())
-                    .findFirst().orElse(List.of());
+    static String boardLines(Map<?, ?> board, Object fullBoard) {
+        StringBuilder lines = new StringBuilder("Board: ").append(oneLine(board.get("name")))
+                .append(field("id", board.get("id")))
+                .append(field("url", board.get("url")));
+        Object lists = find(fullBoard, "lists");
+        if (!(lists instanceof List<?>)) {
+            return lines.append("\n  Lists not loaded: call trelloReadList with action=list_by_board.").toString();
         }
-        if (summary instanceof List<?> list) {
-            return list.stream().map(TrelloMcpService::boards).filter(found -> !found.isEmpty())
-                    .findFirst().orElse(List.of());
+        for (Map<?, ?> list : maps(lists)) {
+            lines.append("\n  List: ").append(oneLine(list.get("name"))).append(field("id", list.get("id")));
         }
-        return List.of();
+        if (Boolean.TRUE.equals(find(fullBoard, "listsHasMore"))) {
+            lines.append("\n  More lists exist: call trelloReadList with action=list_by_board.");
+        }
+        return lines.toString();
     }
 
-    static Object idsAndNames(Object value) {
+    private static String field(String name, Object value) {
+        return value == null ? "" : " | " + name + "=" + oneLine(value);
+    }
+
+    private static String oneLine(Object value) {
+        return value == null ? "" : value.toString().replaceAll("[\r\n]+", " ");
+    }
+
+    static Object find(Object value, String key) {
         if (value instanceof String text && (text.startsWith("{") || text.startsWith("["))) {
             Object parsed = parse(text);
-            return parsed instanceof String ? null : idsAndNames(parsed);
+            return parsed instanceof String ? null : find(parsed, key);
         }
         if (value instanceof Map<?, ?> map) {
-            Map<String, Object> kept = new LinkedHashMap<>();
-            map.forEach((key, child) -> {
-                if (KEPT_FIELDS.contains(key) && (child instanceof String || child instanceof Number)) {
-                    kept.put(key.toString(), child);
-                } else {
-                    Object trimmed = idsAndNames(child);
-                    if (trimmed != null) {
-                        kept.put(key.toString(), trimmed);
-                    }
-                }
-            });
-            return kept.isEmpty() ? null : kept;
+            if (map.containsKey(key)) {
+                return map.get(key);
+            }
+            return map.values().stream().map(child -> find(child, key)).filter(Objects::nonNull)
+                    .findFirst().orElse(null);
         }
         if (value instanceof List<?> list) {
-            List<Object> kept = list.stream().map(TrelloMcpService::idsAndNames).filter(Objects::nonNull).toList();
-            return kept.isEmpty() ? null : kept;
+            return list.stream().map(child -> find(child, key)).filter(Objects::nonNull)
+                    .findFirst().orElse(null);
         }
         return null;
+    }
+
+    private static List<Map<?, ?>> maps(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().filter(Map.class::isInstance).<Map<?, ?>>map(Map.class::cast).toList();
     }
 
     private static Object parse(String text) {
