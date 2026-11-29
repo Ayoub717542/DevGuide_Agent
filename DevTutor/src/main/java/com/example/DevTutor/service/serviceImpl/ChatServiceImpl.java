@@ -564,7 +564,9 @@ public class ChatServiceImpl implements ChatService {
 
     private String trelloBoards(String email) {
         String boards = trelloMcpService.boardSummary(email);
-        return boards.isEmpty() ? "" : "\nThe student's Trello boards and lists with their ids:\n"
+        return boards.isEmpty()
+                ? "\nThe boards summary could not be loaded; turn on trello_boards to read boards."
+                : "\nThe student's Trello boards and lists with their ids:\n"
                 + UntrustedToolCallback.box(boards);
     }
 

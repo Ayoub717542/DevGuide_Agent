@@ -100,7 +100,7 @@ public class TrelloMcpService {
                     .toList();
             String summary = String.join("\n", lines);
             if (Boolean.TRUE.equals(find(result, "hasNextPage"))) {
-                summary += "\nMore boards exist: call trelloReadBoard with action=list and the next cursor.";
+                summary += "\nMore boards exist: turn on trello_boards with enableTools, then call trelloReadBoard with action=list and the next cursor.";
             }
             return summary;
         } catch (RuntimeException e) {
@@ -126,13 +126,13 @@ public class TrelloMcpService {
                 .append(field("url", board.get("url")));
         Object lists = find(fullBoard, "lists");
         if (!(lists instanceof List<?>)) {
-            return lines.append("\n  Lists not loaded: call trelloReadList with action=list_by_board.").toString();
+            return lines.append("\n  Lists not loaded: turn on trello_boards with enableTools, then call trelloReadList with action=list_by_board.").toString();
         }
         for (Map<?, ?> list : maps(lists)) {
             lines.append("\n  List: ").append(oneLine(list.get("name"))).append(field("id", list.get("id")));
         }
         if (Boolean.TRUE.equals(find(fullBoard, "listsHasMore"))) {
-            lines.append("\n  More lists exist: call trelloReadList with action=list_by_board.");
+            lines.append("\n  More lists exist: turn on trello_boards with enableTools, then call trelloReadList with action=list_by_board.");
         }
         return lines.toString();
     }

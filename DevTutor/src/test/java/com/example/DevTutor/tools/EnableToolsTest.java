@@ -87,6 +87,14 @@ class EnableToolsTest {
     }
 
     @Test
+    void trelloSummaryAttachesNoToolsAndBoardsKeepTheirTools() {
+        assertEquals(Set.of(), EnableTools.TRELLO_TOOLS.get("trello_summary"));
+        assertEquals(Set.of("trelloReadBoard", "trelloReadList", "trelloReadWorkspace"),
+                EnableTools.TRELLO_TOOLS.get("trello_boards"));
+        assertEquals(Set.of("trelloWriteCard", "trelloReadMember"), EnableTools.TRELLO_TOOLS.get("trello_card_changes"));
+    }
+
+    @Test
     void everyTrelloGroupIsDescribed() {
         assertTrue(EnableTools.GROUPS.keySet().containsAll(EnableTools.TRELLO_TOOLS.keySet()));
     }

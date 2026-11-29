@@ -34,6 +34,7 @@ public final class EnableTools {
 
     private static Map<String, Set<String>> trelloTools() {
         Map<String, Set<String>> groups = new LinkedHashMap<>();
+        groups.put("trello_summary", Set.of());
         groups.put("trello_boards", Set.of("trelloReadBoard", "trelloReadList", "trelloReadWorkspace"));
         groups.put("trello_cards", Set.of("trelloReadCard", "trelloSearch"));
         groups.put("trello_card_changes", Set.of("trelloWriteCard", "trelloReadMember"));
@@ -47,7 +48,9 @@ public final class EnableTools {
     private static Map<String, String> groups() {
         Map<String, String> groups = new LinkedHashMap<>();
         groups.put("github", "read GitHub repositories, issues, pull requests, commits and files");
-        groups.put("trello_boards", "see the student's Trello boards, lists and workspaces");
+        groups.put("trello_summary", "see the student's Trello boards, lists and links (no tools; use this first)");
+        groups.put("trello_boards", "read board details the summary does not have: more than 25 lists,"
+                + " boards after the first 10, archived boards, labels, activity, workspace boards");
         groups.put("trello_cards", "read or search Trello cards");
         groups.put("trello_card_changes", "create, change, move or archive Trello cards");
         groups.put("trello_board_changes", "create or change Trello boards and lists");

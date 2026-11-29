@@ -7,4 +7,5 @@ Use Trello tools for boards, lists, cards, checklists, Inbox, Planner and worksp
 - `trelloReadCard` and `trelloSearch` accept card URLs; write operations need the plain card ID, so look the card up first.
 - Removing a card from a board means archiving it with `trelloWriteCard` and `action=archive`. Archive lists with `trelloWriteList` and `action=archive`.
 - Permanent deletion of cards, lists and boards is not supported: explain this and offer archiving. Custom fields and local file uploads are not supported.
+- When you list boards, always show each board's url as the full link.
 - Never claim an action succeeded without a successful tool result.
