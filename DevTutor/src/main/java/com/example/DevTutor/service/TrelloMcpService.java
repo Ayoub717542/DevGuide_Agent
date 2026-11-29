@@ -15,10 +15,15 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.ai.util.JsonHelper;
+
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -26,6 +31,12 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TrelloMcpService {
+
+    private static final JsonHelper JSON = new JsonHelper();
+
+    private static final Set<String> KEPT_FIELDS = Set.of("id", "name", "url");
+
+    private static final int MAX_BOARDS_WITH_LISTS = 10;
 
     private final TrelloOAuthService trelloOAuthService;
     private final Map<String, SyncMcpToolCallbackProvider> userTools = new ConcurrentHashMap<>();
@@ -69,6 +80,96 @@ public class TrelloMcpService {
         } catch (RuntimeException e) {
             forget(email);
             return List.of();
+        }
+    }
+
+    public String boardSummary(String email) {
+        try {
+            ToolCallback readBoard = toolsFor(email).stream()
+                    .filter(tool -> tool.getToolDefinition().name().equals("trelloReadBoard"))
+                    .findFirst()
+                    .orElse(null);
+            if (readBoard == null) {
+                return "";
+            }
+            List<?> boards = boards(summary(readBoard.call("{\"action\":\"list\"}")));
+            if (boards.isEmpty()) {
+                return "";
+            }
+            List<Object> withLists = boards.stream().limit(MAX_BOARDS_WITH_LISTS).parallel()
+                    .map(board -> withLists(readBoard, board))
+                    .toList();
+            return JSON.toJson(withLists);
+        } catch (RuntimeException e) {
+            log.warn("Could not read Trello boards: {}", e.getClass().getSimpleName());
+            return "";
+        }
+    }
+
+    private static Object withLists(ToolCallback readBoard, Object board) {
+        try {
+            if (board instanceof Map<?, ?> map && map.get("id") instanceof String id) {
+                Object full = summary(readBoard.call(JSON.toJson(Map.of("action", "get", "boardId", id))));
+                if (full != null) {
+                    return full;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not read lists of a Trello board: {}", e.getClass().getSimpleName());
+        }
+        return board;
+    }
+
+    static Object summary(String result) {
+        return idsAndNames(parse(result));
+    }
+
+    static List<?> boards(Object summary) {
+        if (summary instanceof Map<?, ?> map) {
+            if (map.get("boards") instanceof List<?> boards) {
+                return boards;
+            }
+            return map.values().stream().map(TrelloMcpService::boards).filter(list -> !list.isEmpty())
+                    .findFirst().orElse(List.of());
+        }
+        if (summary instanceof List<?> list) {
+            return list.stream().map(TrelloMcpService::boards).filter(found -> !found.isEmpty())
+                    .findFirst().orElse(List.of());
+        }
+        return List.of();
+    }
+
+    static Object idsAndNames(Object value) {
+        if (value instanceof String text && (text.startsWith("{") || text.startsWith("["))) {
+            Object parsed = parse(text);
+            return parsed instanceof String ? null : idsAndNames(parsed);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> kept = new LinkedHashMap<>();
+            map.forEach((key, child) -> {
+                if (KEPT_FIELDS.contains(key) && (child instanceof String || child instanceof Number)) {
+                    kept.put(key.toString(), child);
+                } else {
+                    Object trimmed = idsAndNames(child);
+                    if (trimmed != null) {
+                        kept.put(key.toString(), trimmed);
+                    }
+                }
+            });
+            return kept.isEmpty() ? null : kept;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> kept = list.stream().map(TrelloMcpService::idsAndNames).filter(Objects::nonNull).toList();
+            return kept.isEmpty() ? null : kept;
+        }
+        return null;
+    }
+
+    private static Object parse(String text) {
+        try {
+            return JSON.fromJson(text, Object.class);
+        } catch (RuntimeException e) {
+            return text;
         }
     }
 

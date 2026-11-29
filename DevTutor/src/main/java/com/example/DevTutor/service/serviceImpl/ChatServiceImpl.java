@@ -22,7 +22,6 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import com.example.DevTutor.dto.quiz.ReviewResponse;
 import com.example.DevTutor.service.ReviewScheduler;
 import com.example.DevTutor.service.TrelloMcpService;
-import com.example.DevTutor.tools.ApprovalToolCallback;
 import com.example.DevTutor.tools.EnableTools;
 import com.example.DevTutor.tools.ToolGroupAdvisor;
 import com.example.DevTutor.tools.ToolRouter;
@@ -446,10 +445,11 @@ public class ChatServiceImpl implements ChatService {
                 ? List.of(questionAnswerAdvisor)
                 : List.of();
         String email = currentUserEmail();
-        Map<String, String> offeredRules = new LinkedHashMap<>();
+        Map<String, Supplier<String>> offeredRules = new LinkedHashMap<>();
         Map<String, Supplier<List<ToolCallback>>> offeredTools = new LinkedHashMap<>();
+        Supplier<String> trelloRules = () -> trelloGuide + trelloBoards(email);
         for (String group : offeredGroups(toolGroups)) {
-            offeredRules.put(group, groupRules(group, toolGroups));
+            offeredRules.put(group, groupRules(group, trelloRules));
             offeredTools.put(group, () -> groupTools(group, email));
         }
         List<ToolCallback> tools = allTools(toolGroups);
@@ -463,7 +463,6 @@ public class ChatServiceImpl implements ChatService {
                         + (request.isHintMode() ? HINT_MODE : "")
                         + (request.isDevMode() ? DEV_MODE : "")
                         + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : "")
-                        + (toolGroups.contains(ToolRouter.Group.TRELLO) ? trelloGuide : "")
                         + (offeredRules.isEmpty() ? "" : TOOL_GROUPS_NOTE))
                 .user(u -> {
                     u.text(request.getContent());
@@ -541,25 +540,12 @@ public class ChatServiceImpl implements ChatService {
                 .toList();
     }
 
-    private List<ToolCallback> trelloTools(String email, boolean write) {
-        return trelloMcpService.toolsFor(email).stream()
-                .filter(tool -> write || !(tool instanceof ApprovalToolCallback))
-                .toList();
-    }
-
     static List<String> offeredGroups(Set<ToolRouter.Group> groups) {
         List<String> offered = new ArrayList<>();
         if (!groups.contains(ToolRouter.Group.GITHUB)) {
             offered.add("github");
         }
-        if (!groups.contains(ToolRouter.Group.TRELLO_WRITE)) {
-            EnableTools.TRELLO_TOOLS.forEach((group, names) -> {
-                if (!groups.contains(ToolRouter.Group.TRELLO)
-                        || names.stream().anyMatch(name -> name.startsWith("trelloWrite"))) {
-                    offered.add(group);
-                }
-            });
-        }
+        offered.addAll(EnableTools.TRELLO_TOOLS.keySet());
         if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
             offered.add("documents");
         }
@@ -569,12 +555,17 @@ public class ChatServiceImpl implements ChatService {
         return offered;
     }
 
-    private String groupRules(String group, Set<ToolRouter.Group> attached) {
-        return switch (group) {
-            case "github" -> githubGuide;
-            default -> EnableTools.TRELLO_TOOLS.containsKey(group) && !attached.contains(ToolRouter.Group.TRELLO)
-                    ? trelloGuide : "";
-        };
+    private Supplier<String> groupRules(String group, Supplier<String> trelloRules) {
+        if (group.equals("github")) {
+            return () -> githubGuide;
+        }
+        return EnableTools.TRELLO_TOOLS.containsKey(group) ? trelloRules : () -> "";
+    }
+
+    private String trelloBoards(String email) {
+        String boards = trelloMcpService.boardSummary(email);
+        return boards.isEmpty() ? "" : "\nThe student's Trello boards and lists with their ids:\n"
+                + UntrustedToolCallback.box(boards);
     }
 
     private List<ToolCallback> groupTools(String group, String email) {
@@ -605,9 +596,6 @@ public class ChatServiceImpl implements ChatService {
         }
         if (groups.contains(ToolRouter.Group.GITHUB)) {
             tools.addAll(List.of(ToolCallbacks.from(githubApiTools)));
-        }
-        if (groups.contains(ToolRouter.Group.TRELLO)) {
-            tools.addAll(trelloTools(currentUserEmail(), groups.contains(ToolRouter.Group.TRELLO_WRITE)));
         }
         return tools;
     }

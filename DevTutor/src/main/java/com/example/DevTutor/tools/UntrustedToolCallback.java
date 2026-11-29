@@ -77,7 +77,7 @@ public record UntrustedToolCallback(ToolCallback tool) implements ToolCallback {
         }
     }
 
-    private String box(String result) {
+    public static String box(String result) {
         return JSON.toJson(Map.of("untrusted_tool_output", clean(result)));
     }
 }

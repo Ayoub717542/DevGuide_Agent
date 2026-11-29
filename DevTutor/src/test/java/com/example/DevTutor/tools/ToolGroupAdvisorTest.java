@@ -33,7 +33,7 @@ class ToolGroupAdvisorTest {
 
     private final AtomicInteger boardCalls = new AtomicInteger();
     private final AtomicInteger trelloLoads = new AtomicInteger();
-    private final ToolCallback enableTools = tool("enableTools", input -> "{\"enabled\":\"trello_read\"}");
+    private final ToolCallback enableTools = tool("enableTools", input -> "{\"enabled\":[\"trello_read\"]}");
     private final ToolCallback readBoard = tool("trelloReadBoard", input -> {
         boardCalls.incrementAndGet();
         return "{\"boards\":[\"Java\"]}";
@@ -141,11 +141,11 @@ class ToolGroupAdvisorTest {
         List<Message> history = List.of(
                 new UserMessage("earlier question"),
                 ToolResponseMessage.builder().responses(List.of(
-                        new ToolResponseMessage.ToolResponse("1", "enableTools", "{\"enabled\":\"github\"}"))).build(),
+                        new ToolResponseMessage.ToolResponse("1", "enableTools", "{\"enabled\":[\"github\"]}"))).build(),
                 new UserMessage("new question"),
                 ToolResponseMessage.builder().responses(List.of(
-                        new ToolResponseMessage.ToolResponse("2", "enableTools", "{\"enabled\":\"trello_read\"}"),
-                        new ToolResponseMessage.ToolResponse("3", "trelloReadBoard", "{\"enabled\":\"image\"}"),
+                        new ToolResponseMessage.ToolResponse("2", "enableTools", "{\"enabled\":[\"trello_read\"]}"),
+                        new ToolResponseMessage.ToolResponse("3", "trelloReadBoard", "{\"enabled\":[\"image\"]}"),
                         new ToolResponseMessage.ToolResponse("4", "enableTools", "not json"))).build());
 
         assertEquals(java.util.Set.of("trello_read"), ToolGroupAdvisor.enabledGroups(history));

@@ -92,10 +92,7 @@ public class ToolGroupAdvisor extends ToolCallingAdvisor {
             if (message instanceof ToolResponseMessage toolResponses) {
                 for (ToolResponseMessage.ToolResponse response : toolResponses.getResponses()) {
                     if (ENABLE_TOOLS.equals(response.name())) {
-                        String group = enabledGroup(response.responseData());
-                        if (group != null) {
-                            groups.add(group);
-                        }
+                        groups.addAll(enabledGroups(response.responseData()));
                     }
                 }
             }
@@ -103,12 +100,14 @@ public class ToolGroupAdvisor extends ToolCallingAdvisor {
         return groups;
     }
 
-    private static String enabledGroup(String responseData) {
+    private static List<String> enabledGroups(String responseData) {
         try {
-            Object enabled = JSON.fromJson(responseData, Map.class).get("enabled");
-            return enabled == null ? null : enabled.toString();
+            if (JSON.fromJson(responseData, Map.class).get("enabled") instanceof List<?> enabled) {
+                return enabled.stream().map(Object::toString).toList();
+            }
         } catch (RuntimeException e) {
-            return null;
+            return List.of();
         }
+        return List.of();
     }
 }

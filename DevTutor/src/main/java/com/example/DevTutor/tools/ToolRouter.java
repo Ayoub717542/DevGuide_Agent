@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 public final class ToolRouter {
 
-    public enum Group { LOCAL, CONTEXT7, GITHUB, TRELLO, TRELLO_WRITE, DOCUMENTS, IMAGE, UPLOADED_PDF }
+    public enum Group { LOCAL, CONTEXT7, GITHUB, DOCUMENTS, IMAGE, UPLOADED_PDF }
 
     public static final int RECENT_USER_MESSAGES = 3;
 
@@ -74,25 +74,6 @@ public final class ToolRouter {
             "http", "https", "json", "xml", "html", "css", "js", "java", "kotlin", "python", "c", "cpp",
             "encode", "decode", "load", "store", "producer", "consumer", "frontend", "backend");
 
-    private static final List<Pattern> TRELLO_HINTS = patterns(
-            "trello",
-            "\\bkanban\\b",
-            "\\bchecklists?\\b",
-            "\\binbox\\b",
-            "\\bplanner\\b",
-            "(?<!chess )(?<!game )(?<!toe )\\bboards?\\b(?! game)",
-            "(?<!credit )(?<!playing )(?<!gift )(?<!deck of )\\bcards?\\b(?! game)",
-            "\\bmy lists\\b",
-            "\\b(to-?do|doing|done)\\s+list\\b");
-
-    private static final List<Pattern> TRELLO_WRITE_HINTS = patterns(
-            "\\b(create|add|move|rename|edit|update|change|archive|remove|delete|assign|complete|comment|attach|tick|uncheck)(s|d|ed|ing)?\\b",
-            "\\b(make|new)\\s+(me\\s+)?(a\\s+|an\\s+)?(new\\s+)?(trello\\s+)?(cards?|lists?|boards?|checklists?|labels?)\\b",
-            "\\bmark\\b.*\\b(done|complete|completed|finished)\\b",
-            "\\bcheck\\s+(it\\s+|them\\s+)?off\\b",
-            "\\b(due\\s+date|deadline|labels?)\\b",
-            "\\bput\\b.*\\b(in|on|into)\\b");
-
     private ToolRouter() {
     }
 
@@ -114,21 +95,12 @@ public final class ToolRouter {
             if (anyMatch(GITHUB_HINTS, message) || hasOwnerRepo(message)) {
                 groups.add(Group.GITHUB);
             }
-            if (anyMatch(TRELLO_HINTS, message)) {
-                groups.add(Group.TRELLO);
-            }
-            if (anyMatch(TRELLO_WRITE_HINTS, message)) {
-                groups.add(Group.TRELLO_WRITE);
-            }
             if (anyMatch(DOCUMENT_HINTS, message)) {
                 groups.add(Group.DOCUMENTS);
             }
             if (anyMatch(IMAGE_HINTS, message)) {
                 groups.add(Group.IMAGE);
             }
-        }
-        if (!groups.contains(Group.TRELLO)) {
-            groups.remove(Group.TRELLO_WRITE);
         }
         return groups;
     }

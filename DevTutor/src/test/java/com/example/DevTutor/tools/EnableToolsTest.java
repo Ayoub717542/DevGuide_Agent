@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,57 +21,64 @@ class EnableToolsTest {
 
     private static final JsonHelper JSON = new JsonHelper();
 
-    private static final Map<String, String> AVAILABLE = available();
+    private final AtomicInteger trelloRulesLoads = new AtomicInteger();
 
-    private static Map<String, String> available() {
-        Map<String, String> groups = new LinkedHashMap<>();
-        groups.put("trello_card_changes", "## Trello rules");
-        groups.put("trello_cards", "## Trello rules");
-        groups.put("image", "");
+    private final Map<String, Supplier<String>> available = available();
+
+    private Map<String, Supplier<String>> available() {
+        Supplier<String> trelloRules = () -> {
+            trelloRulesLoads.incrementAndGet();
+            return "## Trello rules and boards";
+        };
+        Map<String, Supplier<String>> groups = new LinkedHashMap<>();
+        groups.put("trello_boards", trelloRules);
+        groups.put("trello_card_changes", trelloRules);
+        groups.put("image", () -> "");
         return groups;
     }
 
-    private static Map<?, ?> result(ToolCallback tool, String group) {
-        return JSON.fromJson(tool.call("{\"group\":\"" + group + "\"}"), Map.class);
+    private static Map<?, ?> result(ToolCallback tool, String groupsJson) {
+        return JSON.fromJson(tool.call("{\"groups\":" + groupsJson + "}"), Map.class);
     }
 
     @Test
-    void enablingAGroupReturnsItsNameAndRules() {
-        ToolCallback tool = EnableTools.create(AVAILABLE);
+    void oneCallEnablesSeveralGroupsAndLoadsSharedRulesOnce() {
+        ToolCallback tool = EnableTools.create(available);
 
-        assertEquals(Map.of("enabled", "trello_card_changes", "instructions", "## Trello rules"), result(tool, "trello_card_changes"));
-        assertEquals(Map.of("enabled", "image", "instructions", ""), result(tool, "image"));
+        Map<?, ?> result = result(tool, "[\"trello_boards\",\"trello_card_changes\",\"image\"]");
+
+        assertEquals(List.of("trello_boards", "trello_card_changes", "image"), result.get("enabled"));
+        assertEquals("## Trello rules and boards", result.get("instructions"));
+        assertEquals(1, trelloRulesLoads.get());
     }
 
     @Test
-    void sameRulesAreSentOnlyOnce() {
-        ToolCallback tool = EnableTools.create(AVAILABLE);
+    void rulesAreNotSentAgainInALaterCall() {
+        ToolCallback tool = EnableTools.create(available);
 
-        assertEquals("## Trello rules", result(tool, "trello_card_changes").get("instructions"));
-        assertEquals("", result(tool, "trello_cards").get("instructions"));
-    }
+        result(tool, "[\"trello_boards\"]");
 
-    @Test
-    void everyTrelloGroupIsDescribed() {
-        assertTrue(EnableTools.GROUPS.keySet().containsAll(EnableTools.TRELLO_TOOLS.keySet()));
+        assertEquals("", result(tool, "[\"trello_card_changes\"]").get("instructions"));
+        assertEquals(1, trelloRulesLoads.get());
     }
 
     @Test
     void unknownOrAttachedGroupsAreRefused() {
-        ToolCallback tool = EnableTools.create(AVAILABLE);
+        ToolCallback tool = EnableTools.create(available);
 
-        Map<?, ?> unknown = result(tool, "email");
-        Map<?, ?> attached = result(tool, "github");
+        Map<?, ?> unknown = result(tool, "[\"trello_boards\",\"github\"]");
+        Map<?, ?> empty = result(tool, "[]");
 
         assertEquals(false, unknown.get("success"));
         assertFalse(unknown.containsKey("enabled"));
-        assertEquals(false, attached.get("success"));
-        assertTrue(attached.get("error").toString().contains("trello_card_changes"));
+        assertTrue(unknown.get("error").toString().contains("trello_card_changes"));
+        assertEquals(false, empty.get("success"));
+        assertEquals(0, trelloRulesLoads.get());
     }
 
     @Test
     void descriptionListsOnlyGroupsThatAreNotAttached() {
-        String description = EnableTools.create(AVAILABLE).getToolDefinition().description();
+        String description = EnableTools.create(available).getToolDefinition().description();
 
         assertTrue(description.contains("- trello_card_changes: "));
         assertTrue(description.contains("- image: "));
@@ -78,10 +87,15 @@ class EnableToolsTest {
     }
 
     @Test
-    void resultIsUnderstoodByToolGroupAdvisor() {
-        String output = EnableTools.create(AVAILABLE).call("{\"group\":\"trello_card_changes\"}");
+    void everyTrelloGroupIsDescribed() {
+        assertTrue(EnableTools.GROUPS.keySet().containsAll(EnableTools.TRELLO_TOOLS.keySet()));
+    }
 
-        assertEquals(Set.of("trello_card_changes"), ToolGroupAdvisor.enabledGroups(List.of(
+    @Test
+    void resultIsUnderstoodByToolGroupAdvisor() {
+        String output = EnableTools.create(available).call("{\"groups\":[\"trello_boards\",\"image\"]}");
+
+        assertEquals(Set.of("trello_boards", "image"), ToolGroupAdvisor.enabledGroups(List.of(
                 new UserMessage("zid lia carte"),
                 ToolResponseMessage.builder()
                         .responses(List.of(new ToolResponseMessage.ToolResponse("1", "enableTools", output)))
