@@ -103,4 +103,33 @@ class UserRepositoryLimitTest {
         }
         return allowed;
     }
+
+    @Test
+    void onePdfPerDayThenAllowedNextDay() {
+        assertEquals(1, userRepository.usePdfUpload(userId, TODAY));
+        assertEquals(0, userRepository.usePdfUpload(userId, TODAY));
+        assertEquals(1, userRepository.usePdfUpload(userId, TODAY.plusDays(1)));
+    }
+
+    @Test
+    void concurrentPdfUploadsAllowOnlyOne() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(10);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                return userRepository.usePdfUpload(userId, TODAY);
+            }));
+        }
+        start.countDown();
+
+        int allowed = 0;
+        for (Future<Integer> result : results) {
+            allowed += result.get();
+        }
+        pool.shutdown();
+
+        assertEquals(1, allowed);
+    }
 }

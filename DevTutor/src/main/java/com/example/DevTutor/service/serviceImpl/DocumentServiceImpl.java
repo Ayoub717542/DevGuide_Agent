@@ -4,6 +4,7 @@ import com.example.DevTutor.entity.Conversation;
 import com.example.DevTutor.entity.UploadedDocument;
 import com.example.DevTutor.repository.ConversationRepository;
 import com.example.DevTutor.repository.UploadedDocumentRepository;
+import com.example.DevTutor.service.UsageLimitService;
 import com.example.DevTutor.service.serviceInterface.DocumentService;
 import com.example.DevTutor.tools.UntrustedToolCallback;
 import com.cloudinary.Cloudinary;
@@ -33,6 +34,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final ConversationRepository conversationRepository;
     private final UploadedDocumentRepository uploadedDocumentRepository;
     private final Cloudinary cloudinary;
+    private final UsageLimitService usageLimitService;
 
     @Override
     public DocumentUploadResponse uploadPdf(Long conversationId, MultipartFile file){
@@ -44,6 +46,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (filename == null || !filename.toLowerCase().endsWith(".pdf")) {
             throw new IllegalArgumentException("Only PDF files are allowed.");
         }
+        usageLimitService.useOnePdfUpload(currentUserEmail());
 
         PagePdfDocumentReader reader =
                 new PagePdfDocumentReader(file.getResource()); //Gives the reader access to the uploaded file

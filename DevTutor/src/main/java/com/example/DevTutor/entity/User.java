@@ -81,6 +81,8 @@ public class User implements UserDetails {
 
     private LocalDate messagesDate;
 
+    private LocalDate lastPdfUploadDate;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

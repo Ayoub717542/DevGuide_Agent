@@ -27,20 +27,38 @@ public class UsageLimitService {
     }
 
     public boolean useOneMessage(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        User user = findUser(email);
         if (user.getRole() == Roles.ADMIN) {
             return true;
         }
 
         boolean pro = user.hasProAccess();
         int limit = pro ? proMessagesPerDay : freeMessagesPerDay;
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
-        if (userRepository.useOneMessage(user.getId(), today, limit) == 0) {
+        if (userRepository.useOneMessage(user.getId(), today(), limit) == 0) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "You reached your daily message limit. It resets at midnight UTC.");
         }
         return pro;
+    }
+
+    public void useOnePdfUpload(String email) {
+        User user = findUser(email);
+        if (user.hasProAccess()) {
+            return;
+        }
+        if (userRepository.usePdfUpload(user.getId(), today()) == 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The free plan allows 1 PDF per day. Upgrade to Pro for more.");
+        }
+    }
+
+    private User findUser(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneOffset.UTC);
     }
 }

@@ -82,4 +82,32 @@ class UsageLimitServiceTest {
 
         assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), ex.getStatusCode().value());
     }
+
+    @Test
+    void freeUserCanUploadFirstPdfOfTheDay() {
+        when(userRepository.usePdfUpload(7L, LocalDate.now(ZoneOffset.UTC))).thenReturn(1);
+
+        service.useOnePdfUpload(EMAIL);
+    }
+
+    @Test
+    void freeUserSecondPdfOfTheDayReturns403() {
+        when(userRepository.usePdfUpload(anyLong(), any())).thenReturn(0);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.useOnePdfUpload(EMAIL));
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), ex.getStatusCode().value());
+    }
+
+    @Test
+    void proAndAdminPdfUploadsAreNeverCounted() {
+        user.setSubscriptionStatus(SubscriptionStatus.ACTIVE);
+        service.useOnePdfUpload(EMAIL);
+        user.setSubscriptionStatus(null);
+        user.setRole(Roles.ADMIN);
+        service.useOnePdfUpload(EMAIL);
+
+        verify(userRepository, never()).usePdfUpload(anyLong(), any());
+    }
 }
