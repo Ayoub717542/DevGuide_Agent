@@ -14,6 +14,7 @@ import com.example.DevTutor.repository.ConversationRepository;
 import com.example.DevTutor.repository.LearnerPreferencesRepository;
 import com.example.DevTutor.repository.QuizResultRepository;
 import com.example.DevTutor.service.ChallengeRunner;
+import com.example.DevTutor.service.UsageLimitService;
 import com.example.DevTutor.service.serviceInterface.QuizService;
 import com.example.DevTutor.util.Exceptions;
 import org.springframework.ai.chat.client.ChatClient;
@@ -37,6 +38,7 @@ public class QuizServiceImpl implements QuizService {
     private final ChallengeRepository challengeRepository;
     private final ChallengeRunner challengeRunner;
     private final LearnerPreferencesRepository learnerPreferencesRepository;
+    private final UsageLimitService usageLimitService;
 
     public QuizServiceImpl(ChatClient.Builder builder,
                            ChatMemory chatMemory,
@@ -44,7 +46,8 @@ public class QuizServiceImpl implements QuizService {
                            QuizResultRepository quizResultRepository,
                            ChallengeRepository challengeRepository,
                            ChallengeRunner challengeRunner,
-                           LearnerPreferencesRepository learnerPreferencesRepository) {
+                           LearnerPreferencesRepository learnerPreferencesRepository,
+                           UsageLimitService usageLimitService) {
         this.chatClient = builder.build();
         this.chatMemory = chatMemory;
         this.conversationRepository = conversationRepository;
@@ -52,11 +55,12 @@ public class QuizServiceImpl implements QuizService {
         this.challengeRepository = challengeRepository;
         this.challengeRunner = challengeRunner;
         this.learnerPreferencesRepository = learnerPreferencesRepository;
+        this.usageLimitService = usageLimitService;
     }
 
     @Override
     public QuizResponse generateQuiz(Long conversationId) {
-        checkOwner(conversationId);
+        usageLimitService.useOneMessage(checkOwner(conversationId));
         String lesson = lesson(conversationId);
 
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -132,6 +136,7 @@ public class QuizServiceImpl implements QuizService {
     @Override
     public ChallengeResponse createChallenge(Long conversationId) {
         String email = checkOwner(conversationId);
+        usageLimitService.useOneMessage(email);
         String lesson = lesson(conversationId);
         String level = learnerPreferencesRepository.findByUserEmail(email)
                 .map(LearnerPreferences::getExperienceLevel)
