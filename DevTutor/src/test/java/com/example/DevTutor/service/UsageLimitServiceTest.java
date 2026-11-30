@@ -1,0 +1,86 @@
+package com.example.DevTutor.service;
+
+import com.example.DevTutor.entity.User;
+import com.example.DevTutor.enums.Roles;
+import com.example.DevTutor.enums.SubscriptionStatus;
+import com.example.DevTutor.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class UsageLimitServiceTest {
+
+    private static final String EMAIL = "user@test.com";
+
+    @Mock
+    private UserRepository userRepository;
+
+    private UsageLimitService service;
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        service = new UsageLimitService(userRepository, 20, 30);
+        user = new User();
+        user.setId(7L);
+        user.setEmail(EMAIL);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+    }
+
+    @Test
+    void freeUserUsesFreeLimitAndUtcDate() {
+        when(userRepository.useOneMessage(anyLong(), any(), anyInt())).thenReturn(1);
+
+        service.useOneMessage(EMAIL);
+
+        verify(userRepository).useOneMessage(7L, LocalDate.now(ZoneOffset.UTC), 20);
+    }
+
+    @Test
+    void proUserUsesProLimit() {
+        user.setSubscriptionStatus(SubscriptionStatus.ACTIVE);
+        when(userRepository.useOneMessage(anyLong(), any(), anyInt())).thenReturn(1);
+
+        service.useOneMessage(EMAIL);
+
+        verify(userRepository).useOneMessage(eq(7L), any(), eq(30));
+    }
+
+    @Test
+    void adminIsNeverCounted() {
+        user.setRole(Roles.ADMIN);
+
+        service.useOneMessage(EMAIL);
+
+        verify(userRepository, never()).useOneMessage(anyLong(), any(), anyInt());
+    }
+
+    @Test
+    void limitReachedReturns429() {
+        when(userRepository.useOneMessage(anyLong(), any(), anyInt())).thenReturn(0);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.useOneMessage(EMAIL));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), ex.getStatusCode().value());
+    }
+}

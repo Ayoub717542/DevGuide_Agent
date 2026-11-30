@@ -1,0 +1,44 @@
+package com.example.DevTutor.service;
+
+import com.example.DevTutor.entity.User;
+import com.example.DevTutor.enums.Roles;
+import com.example.DevTutor.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+
+@Service
+public class UsageLimitService {
+
+    private final UserRepository userRepository;
+    private final int freeMessagesPerDay;
+    private final int proMessagesPerDay;
+
+    public UsageLimitService(UserRepository userRepository,
+                             @Value("${app.limits.free-messages-per-day}") int freeMessagesPerDay,
+                             @Value("${app.limits.pro-messages-per-day}") int proMessagesPerDay) {
+        this.userRepository = userRepository;
+        this.freeMessagesPerDay = freeMessagesPerDay;
+        this.proMessagesPerDay = proMessagesPerDay;
+    }
+
+    public void useOneMessage(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        if (user.getRole() == Roles.ADMIN) {
+            return;
+        }
+
+        int limit = user.hasProAccess() ? proMessagesPerDay : freeMessagesPerDay;
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+        if (userRepository.useOneMessage(user.getId(), today, limit) == 0) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "You reached your daily message limit. It resets at midnight UTC.");
+        }
+    }
+}

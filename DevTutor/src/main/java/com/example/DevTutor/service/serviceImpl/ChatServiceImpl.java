@@ -81,6 +81,7 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import lombok.extern.slf4j.Slf4j;
 import com.example.DevTutor.repository.LearnerPreferencesRepository;
 import com.example.DevTutor.service.LearnerPreferencesService;
+import com.example.DevTutor.service.UsageLimitService;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import tools.jackson.databind.json.JsonMapper;
@@ -127,6 +128,7 @@ public class ChatServiceImpl implements ChatService {
     private final ChatClient summaryClient;
     private final QuestionAnswerAdvisor questionAnswerAdvisor;
     private final UploadedDocumentRepository uploadedDocumentRepository;
+    private final UsageLimitService usageLimitService;
     private final ConversationCheckpointRepository checkpointRepository;
     private final LearnerPreferencesRepository learnerPreferencesRepository;
     private final LearnerPreferencesService learnerPreferencesService;
@@ -198,10 +200,12 @@ public class ChatServiceImpl implements ChatService {
             JsonMapper jsonMapper,
             UploadedDocumentRepository uploadedDocumentRepository,
             JdbcChatMemoryRepository chatMemoryRepository,
+            UsageLimitService usageLimitService,
             @Value("${app.rag.similarity-threshold}") double similarityThreshold
     ) throws IOException {
 
         this.uploadedDocumentRepository = uploadedDocumentRepository;
+        this.usageLimitService = usageLimitService;
         this.chatMemoryRepository = chatMemoryRepository;
         this.checkpointRepository = checkpointRepository;
         this.learnerPreferencesRepository = learnerPreferencesRepository;
@@ -265,6 +269,7 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     public MessageResponse reply(MessageRequest request, MultipartFile file) {
+        usageLimitService.useOneMessage(currentUserEmail());
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
@@ -304,6 +309,7 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public Flux<ServerSentEvent<Object>> replyStream(MessageRequest request, MultipartFile file) {
         String email = currentUserEmail();
+        usageLimitService.useOneMessage(email);
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
