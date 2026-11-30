@@ -166,6 +166,13 @@ public class ChatServiceImpl implements ChatService {
             Any language or framework is fine, not only Java.
             """;
 
+    private static final String FREE_PLAN_NOTE = """
+
+
+            GitHub and Trello are DevGuide Pro features. If the student asks for them,
+            say they need DevGuide Pro. Do not pretend to read GitHub or Trello.
+            """;
+
     private static final String TOOL_GROUPS_NOTE = """
 
 
@@ -269,16 +276,16 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     public MessageResponse reply(MessageRequest request, MultipartFile file) {
-        usageLimitService.useOneMessage(currentUserEmail());
+        boolean pro = usageLimitService.useOneMessage(currentUserEmail());
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId(), pro);
 
         long aiStart = System.nanoTime();
         ChatClientResponse aiResponse;
         try {
-            aiResponse = buildPrompt(request, conversation, media, toolGroups)
+            aiResponse = buildPrompt(request, conversation, media, toolGroups, pro)
                 .call()
                 .chatClientResponse();
         } catch (RuntimeException e) {
@@ -309,11 +316,11 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public Flux<ServerSentEvent<Object>> replyStream(MessageRequest request, MultipartFile file) {
         String email = currentUserEmail();
-        usageLimitService.useOneMessage(email);
+        boolean pro = usageLimitService.useOneMessage(email);
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId(), pro);
         StringBuilder answer = new StringBuilder();
         AtomicReference<ChatClientResponse> lastChunk = new AtomicReference<>();
         AtomicReference<Object> retrieved = new AtomicReference<>();
@@ -322,7 +329,7 @@ public class ChatServiceImpl implements ChatService {
 
         Flux<ServerSentEvent<Object>> deltas;
         try {
-            deltas = buildPrompt(request, conversation, media, toolGroups)
+            deltas = buildPrompt(request, conversation, media, toolGroups, pro)
                     .stream()
                     .chatClientResponse()
                     .doOnNext(chunk -> {
@@ -445,7 +452,8 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private ChatClient.ChatClientRequestSpec buildPrompt(
-            MessageRequest request, Conversation conversation, Media media, Set<ToolRouter.Group> toolGroups) {
+            MessageRequest request, Conversation conversation, Media media, Set<ToolRouter.Group> toolGroups,
+            boolean pro) {
         boolean firstMessage = messageRepository.countByConversationId(conversation.getId()) == 1;
         List<Advisor> requestAdvisors = toolGroups.contains(ToolRouter.Group.UPLOADED_PDF)
                 ? List.of(questionAnswerAdvisor)
@@ -454,7 +462,7 @@ public class ChatServiceImpl implements ChatService {
         Map<String, Supplier<String>> offeredRules = new LinkedHashMap<>();
         Map<String, Supplier<List<ToolCallback>>> offeredTools = new LinkedHashMap<>();
         Supplier<String> trelloRules = () -> trelloGuide + trelloBoards(email);
-        for (String group : offeredGroups(toolGroups)) {
+        for (String group : offeredGroups(toolGroups, pro)) {
             offeredRules.put(group, groupRules(group, trelloRules));
             offeredTools.put(group, () -> groupTools(group, email));
         }
@@ -469,7 +477,8 @@ public class ChatServiceImpl implements ChatService {
                         + (request.isHintMode() ? HINT_MODE : "")
                         + (request.isDevMode() ? DEV_MODE : "")
                         + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : "")
-                        + (offeredRules.isEmpty() ? "" : TOOL_GROUPS_NOTE))
+                        + (offeredRules.isEmpty() ? "" : TOOL_GROUPS_NOTE)
+                        + (pro ? "" : FREE_PLAN_NOTE))
                 .user(u -> {
                     u.text(request.getContent());
                     if (media != null) {
@@ -515,9 +524,13 @@ public class ChatServiceImpl implements ChatService {
                 .toList();
     }
 
-    private Set<ToolRouter.Group> selectTools(Long conversationId) {
-        return ToolRouter.select(userMessages(conversationId),
+    private Set<ToolRouter.Group> selectTools(Long conversationId, boolean pro) {
+        Set<ToolRouter.Group> groups = ToolRouter.select(userMessages(conversationId),
                 uploadedDocumentRepository.existsByConversationId(conversationId));
+        if (!pro) {
+            groups.remove(ToolRouter.Group.GITHUB);
+        }
+        return groups;
     }
 
     private List<ToolCallback> allTools(Set<ToolRouter.Group> groups) {
@@ -546,12 +559,14 @@ public class ChatServiceImpl implements ChatService {
                 .toList();
     }
 
-    static List<String> offeredGroups(Set<ToolRouter.Group> groups) {
+    static List<String> offeredGroups(Set<ToolRouter.Group> groups, boolean pro) {
         List<String> offered = new ArrayList<>();
-        if (!groups.contains(ToolRouter.Group.GITHUB)) {
+        if (pro && !groups.contains(ToolRouter.Group.GITHUB)) {
             offered.add("github");
         }
-        offered.addAll(EnableTools.TRELLO_TOOLS.keySet());
+        if (pro) {
+            offered.addAll(EnableTools.TRELLO_TOOLS.keySet());
+        }
         if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
             offered.add("documents");
         }

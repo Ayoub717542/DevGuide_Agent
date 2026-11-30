@@ -16,19 +16,25 @@ class ChatServiceToolGroupsTest {
         assertEquals(List.of("github", "trello_summary", "trello_boards", "trello_cards", "trello_card_changes",
                         "trello_board_changes", "trello_checklists", "trello_inbox", "trello_planner",
                         "documents", "image"),
-                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7)));
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7), true));
+    }
+
+    @Test
+    void freeUserIsNotOfferedGithubOrTrello() {
+        assertEquals(List.of("documents", "image"),
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7), false));
     }
 
     @Test
     void attachedGroupsAreNotOfferedAgain() {
         assertEquals(List.of("trello_summary", "trello_boards", "trello_cards", "trello_card_changes", "trello_board_changes",
                         "trello_checklists", "trello_inbox", "trello_planner", "image"),
-                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.GITHUB, Group.DOCUMENTS)));
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.GITHUB, Group.DOCUMENTS), true));
     }
 
     @Test
     void everyOfferedGroupIsKnownToEnableTools() {
         assertEquals(EnableTools.GROUPS.keySet().stream().toList(),
-                ChatServiceImpl.offeredGroups(EnumSet.noneOf(Group.class)));
+                ChatServiceImpl.offeredGroups(EnumSet.noneOf(Group.class), true));
     }
 }

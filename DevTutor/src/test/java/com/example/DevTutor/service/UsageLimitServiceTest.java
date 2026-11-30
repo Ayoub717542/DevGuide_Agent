@@ -18,6 +18,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,8 +52,7 @@ class UsageLimitServiceTest {
     void freeUserUsesFreeLimitAndUtcDate() {
         when(userRepository.useOneMessage(anyLong(), any(), anyInt())).thenReturn(1);
 
-        service.useOneMessage(EMAIL);
-
+        assertFalse(service.useOneMessage(EMAIL));
         verify(userRepository).useOneMessage(7L, LocalDate.now(ZoneOffset.UTC), 20);
     }
 
@@ -60,8 +61,7 @@ class UsageLimitServiceTest {
         user.setSubscriptionStatus(SubscriptionStatus.ACTIVE);
         when(userRepository.useOneMessage(anyLong(), any(), anyInt())).thenReturn(1);
 
-        service.useOneMessage(EMAIL);
-
+        assertTrue(service.useOneMessage(EMAIL));
         verify(userRepository).useOneMessage(eq(7L), any(), eq(30));
     }
 
@@ -69,8 +69,7 @@ class UsageLimitServiceTest {
     void adminIsNeverCounted() {
         user.setRole(Roles.ADMIN);
 
-        service.useOneMessage(EMAIL);
-
+        assertTrue(service.useOneMessage(EMAIL));
         verify(userRepository, never()).useOneMessage(anyLong(), any(), anyInt());
     }
 

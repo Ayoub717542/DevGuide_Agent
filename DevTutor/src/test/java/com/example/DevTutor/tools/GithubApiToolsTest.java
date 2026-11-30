@@ -1,15 +1,22 @@
 package com.example.DevTutor.tools;
 
+import com.example.DevTutor.entity.User;
+import com.example.DevTutor.enums.SubscriptionStatus;
+import com.example.DevTutor.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
 
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class GithubApiToolsTest {
 
@@ -54,11 +61,31 @@ class GithubApiToolsTest {
     }
 
     @Test
+    void refusesFreeUser() {
+        Map<String, Object> result = toolsFor(null).callGithubApi("/repos/octocat/hello/issues", null, context());
+
+        assertEquals(false, result.get("success"));
+        assertTrue(result.get("error").toString().contains("Pro feature"));
+    }
+
+    @Test
     void refusesMyIssuesWithoutOwnGithubToken() {
-        Map<String, Object> result = tools.callGithubApi("/issues", null, null);
+        Map<String, Object> result = toolsFor(SubscriptionStatus.ACTIVE).callGithubApi("/issues", null, context());
 
         assertEquals(false, result.get("success"));
         assertTrue(result.get("error").toString().contains("connect GitHub"));
+    }
+
+    private static GithubApiTools toolsFor(SubscriptionStatus status) {
+        User user = new User();
+        user.setSubscriptionStatus(status);
+        UserRepository userRepository = mock(UserRepository.class);
+        when(userRepository.findByEmail("student@test.com")).thenReturn(Optional.of(user));
+        return new GithubApiTools(userRepository, "shared-token");
+    }
+
+    private static ToolContext context() {
+        return new ToolContext(Map.of("userEmail", "student@test.com"));
     }
 
     @Test

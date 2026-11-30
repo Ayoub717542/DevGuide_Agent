@@ -107,7 +107,12 @@ public class GithubApiTools {
         } catch (IllegalArgumentException e) {
             return Map.of("success", false, "error", e.getMessage());
         }
-        Optional<String> userToken = userToken(toolContext);
+        Optional<User> user = currentUser(toolContext);
+        if (user.isEmpty() || !user.get().hasProAccess()) {
+            return Map.of("success", false,
+                    "error", "GitHub is a DevGuide Pro feature. Tell the student to upgrade to Pro to use it.");
+        }
+        Optional<String> userToken = user.map(User::getGithubToken).filter(token -> !token.isBlank());
         if (userToken.isEmpty() && isMyAccountPath(path)) {
             return Map.of("success", false,
                     "error", "The student has not connected GitHub. Ask them to connect GitHub in Settings.");
@@ -194,14 +199,12 @@ public class GithubApiTools {
         return path.equals("/issues") || path.equals("/user") || path.startsWith("/user/");
     }
 
-    private Optional<String> userToken(ToolContext toolContext) {
+    private Optional<User> currentUser(ToolContext toolContext) {
         Object email = toolContext == null ? null : toolContext.getContext().get("userEmail");
         if (email == null) {
             return Optional.empty();
         }
-        return userRepository.findByEmail(email.toString())
-                .map(User::getGithubToken)
-                .filter(token -> !token.isBlank());
+        return userRepository.findByEmail(email.toString());
     }
 
     private static int perPage(String value) {

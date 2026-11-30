@@ -26,19 +26,21 @@ public class UsageLimitService {
         this.proMessagesPerDay = proMessagesPerDay;
     }
 
-    public void useOneMessage(String email) {
+    public boolean useOneMessage(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (user.getRole() == Roles.ADMIN) {
-            return;
+            return true;
         }
 
-        int limit = user.hasProAccess() ? proMessagesPerDay : freeMessagesPerDay;
+        boolean pro = user.hasProAccess();
+        int limit = pro ? proMessagesPerDay : freeMessagesPerDay;
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
         if (userRepository.useOneMessage(user.getId(), today, limit) == 0) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "You reached your daily message limit. It resets at midnight UTC.");
         }
+        return pro;
     }
 }
