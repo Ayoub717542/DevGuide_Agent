@@ -81,6 +81,35 @@ body {
   .auth-glow { animation: none; }
 }
 
+@property --upgrade-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.upgrade-glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.upgrade-glow::before {
+  content: "";
+  position: absolute;
+  inset: -0.1875rem;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--upgrade-angle), #3FB950, #6CA4F8, #2DBAA0, #3FB950);
+  filter: blur(0.25rem) saturate(1.4);
+  opacity: 1;
+  animation: upgrade-spin 4s linear infinite;
+}
+
+@keyframes upgrade-spin { to { --upgrade-angle: 360deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .upgrade-glow::before { animation: none; }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

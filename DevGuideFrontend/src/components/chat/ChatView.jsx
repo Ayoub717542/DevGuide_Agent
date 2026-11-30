@@ -4,9 +4,11 @@ import * as chatsApi from "../../api/chats";
 import * as documentsApi from "../../api/documents";
 import { streamReply } from "../../api/stream";
 import { getPendingActions } from "../../api/trello";
+import { useAuth } from "../../context/AuthContext";
 import ChatHeader from "./ChatHeader";
 import Composer from "./Composer";
 import MessageList from "./MessageList";
+import UpgradeDialog from "./UpgradeDialog";
 
 const newestFirst = (pdfs) => [...pdfs].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
 
@@ -27,6 +29,14 @@ export default function ChatView({
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(null);
   const [pending, setPending] = useState([]);
+  const [upgrade, setUpgrade] = useState(null);
+  const { user } = useAuth();
+
+  const showUpgrade = (reason, status, limitStatus) => {
+    if (user?.pro || status !== limitStatus) return false;
+    setUpgrade(reason);
+    return true;
+  };
   const stopRef = useRef(null);
 
   const loadPending = () => getPendingActions().then(setPending).catch(() => setPending([]));
@@ -53,9 +63,9 @@ export default function ChatView({
             setMessages((list) => [...list, saved]);
             loadPending();
           },
-          onError: (message) => {
+          onError: (message, status) => {
             failed = true;
-            setError(message);
+            if (!showUpgrade("messages", status, 429)) setError(message);
             removeQuestion();
           },
         },
@@ -104,7 +114,9 @@ export default function ChatView({
       await loadPdfs();
       return true;
     } catch (e) {
-      setError(e.response?.data?.message || "Could not upload this PDF.");
+      if (!showUpgrade("pdf", e.response?.status, 403)) {
+        setError(e.response?.data?.message || "Could not upload this PDF.");
+      }
       return false;
     } finally {
       setUploading(false);
@@ -118,7 +130,9 @@ export default function ChatView({
       const data = await create(chat.id);
       setMessages((list) => [...list, { id: crypto.randomUUID(), type, data }]);
     } catch (e) {
-      setError(e.response?.data?.message || "Could not create it. Please try again.");
+      if (!showUpgrade("messages", e.response?.status, 429)) {
+        setError(e.response?.data?.message || "Could not create it. Please try again.");
+      }
     } finally {
       setLoading(null);
     }
@@ -172,6 +186,7 @@ export default function ChatView({
         onScoreSaved={onScoreSaved}
       />
       <Composer busy={answer !== null} onSend={send} onStop={stop} onUploadPdf={uploadPdf} />
+      <UpgradeDialog reason={upgrade} onClose={() => setUpgrade(null)} />
     </main>
   );
 }
