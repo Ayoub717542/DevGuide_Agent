@@ -169,8 +169,8 @@ public class ChatServiceImpl implements ChatService {
     private static final String FREE_PLAN_NOTE = """
 
 
-            GitHub and Trello are DevGuide Pro features. If the student asks for them,
-            say they need DevGuide Pro. Do not pretend to read GitHub or Trello.
+            Trello is a DevGuide Pro feature. If the student asks for it,
+            say they need DevGuide Pro. Do not pretend to read Trello.
             """;
 
     private static final String TOOL_GROUPS_NOTE = """
@@ -280,7 +280,7 @@ public class ChatServiceImpl implements ChatService {
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId(), pro);
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
 
         long aiStart = System.nanoTime();
         ChatClientResponse aiResponse;
@@ -320,7 +320,7 @@ public class ChatServiceImpl implements ChatService {
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId(), pro);
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
         StringBuilder answer = new StringBuilder();
         AtomicReference<ChatClientResponse> lastChunk = new AtomicReference<>();
         AtomicReference<Object> retrieved = new AtomicReference<>();
@@ -500,7 +500,8 @@ public class ChatServiceImpl implements ChatService {
                 .tools(tools)
                 .toolContext(Map.of(
                         "conversationId", conversation.getId(),
-                        "userEmail", email));
+                        "userEmail", email,
+                        GithubApiTools.GITHUB_ALLOWED, new AtomicReference<Boolean>()));
     }
 
     private void removeUnansweredQuestion(Long conversationId, Message userMessage) {
@@ -524,13 +525,9 @@ public class ChatServiceImpl implements ChatService {
                 .toList();
     }
 
-    private Set<ToolRouter.Group> selectTools(Long conversationId, boolean pro) {
-        Set<ToolRouter.Group> groups = ToolRouter.select(userMessages(conversationId),
+    private Set<ToolRouter.Group> selectTools(Long conversationId) {
+        return ToolRouter.select(userMessages(conversationId),
                 uploadedDocumentRepository.existsByConversationId(conversationId));
-        if (!pro) {
-            groups.remove(ToolRouter.Group.GITHUB);
-        }
-        return groups;
     }
 
     private List<ToolCallback> allTools(Set<ToolRouter.Group> groups) {
@@ -561,7 +558,7 @@ public class ChatServiceImpl implements ChatService {
 
     static List<String> offeredGroups(Set<ToolRouter.Group> groups, boolean pro) {
         List<String> offered = new ArrayList<>();
-        if (pro && !groups.contains(ToolRouter.Group.GITHUB)) {
+        if (!groups.contains(ToolRouter.Group.GITHUB)) {
             offered.add("github");
         }
         if (pro) {

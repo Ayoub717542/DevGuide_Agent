@@ -20,8 +20,8 @@ class ChatServiceToolGroupsTest {
     }
 
     @Test
-    void freeUserIsNotOfferedGithubOrTrello() {
-        assertEquals(List.of("documents", "image"),
+    void freeUserIsOfferedGithubButNotTrello() {
+        assertEquals(List.of("github", "documents", "image"),
                 ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7), false));
     }
 
