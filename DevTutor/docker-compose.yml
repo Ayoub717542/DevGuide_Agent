@@ -41,6 +41,18 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
+  frontend:
+    build:
+      context: ../DevGuideFrontend
+      args:
+        VITE_API_URL: http://localhost:8081
+        VITE_PADDLE_CLIENT_TOKEN: ${VITE_PADDLE_CLIENT_TOKEN}
+        VITE_PADDLE_ENV: ${VITE_PADDLE_ENV:-sandbox}
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
 volumes:
   devtutor_qdrant_data:
     external: true
