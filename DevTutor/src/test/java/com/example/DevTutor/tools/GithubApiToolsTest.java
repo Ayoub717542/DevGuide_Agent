@@ -1,8 +1,8 @@
 package com.example.DevTutor.tools;
 
 import com.example.DevTutor.entity.User;
-import com.example.DevTutor.enums.SubscriptionStatus;
 import com.example.DevTutor.repository.UserRepository;
+import com.example.DevTutor.service.UsageLimitService;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 
@@ -10,17 +10,22 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GithubApiToolsTest {
 
-    private final GithubApiTools tools = new GithubApiTools(null, "shared-token");
+    private final GithubApiTools tools = new GithubApiTools(null, null, "shared-token");
+    private final UsageLimitService usageLimitService = mock(UsageLimitService.class);
 
     @Test
     void findsMyIssuesEndpoint() {
@@ -61,31 +66,48 @@ class GithubApiToolsTest {
     }
 
     @Test
-    void refusesFreeUser() {
-        Map<String, Object> result = toolsFor(null).callGithubApi("/repos/octocat/hello/issues", null, context());
+    void refusesFreeUserAtGithubLimit() {
+        when(usageLimitService.useOneGithubMessage(EMAIL)).thenReturn(false);
+
+        Map<String, Object> result = toolsFor().callGithubApi("/repos/octocat/hello/issues", null, context());
 
         assertEquals(false, result.get("success"));
-        assertTrue(result.get("error").toString().contains("Pro feature"));
+        assertTrue(result.get("error").toString().contains("free GitHub messages"));
     }
 
     @Test
-    void refusesMyIssuesWithoutOwnGithubToken() {
-        Map<String, Object> result = toolsFor(SubscriptionStatus.ACTIVE).callGithubApi("/issues", null, context());
+    void countsGithubOncePerMessage() {
+        when(usageLimitService.useOneGithubMessage(EMAIL)).thenReturn(false);
+        GithubApiTools githubTools = toolsFor();
+        ToolContext sameMessage = context();
+
+        githubTools.callGithubApi("/repos/octocat/hello/issues", null, sameMessage);
+        githubTools.callGithubApi("/repos/octocat/hello/issues", null, sameMessage);
+
+        verify(usageLimitService, times(1)).useOneGithubMessage(EMAIL);
+    }
+
+    @Test
+    void refusesMyIssuesWithoutOwnGithubTokenAndDoesNotCount() {
+        Map<String, Object> result = toolsFor().callGithubApi("/issues", null, context());
 
         assertEquals(false, result.get("success"));
         assertTrue(result.get("error").toString().contains("connect GitHub"));
+        verify(usageLimitService, never()).useOneGithubMessage(EMAIL);
     }
 
-    private static GithubApiTools toolsFor(SubscriptionStatus status) {
+    private static final String EMAIL = "student@test.com";
+
+    private GithubApiTools toolsFor() {
         User user = new User();
-        user.setSubscriptionStatus(status);
+        user.setEmail(EMAIL);
         UserRepository userRepository = mock(UserRepository.class);
-        when(userRepository.findByEmail("student@test.com")).thenReturn(Optional.of(user));
-        return new GithubApiTools(userRepository, "shared-token");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        return new GithubApiTools(userRepository, usageLimitService, "shared-token");
     }
 
     private static ToolContext context() {
-        return new ToolContext(Map.of("userEmail", "student@test.com"));
+        return new ToolContext(Map.of("userEmail", EMAIL, GithubApiTools.GITHUB_ALLOWED, new AtomicReference<Boolean>()));
     }
 
     @Test

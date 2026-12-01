@@ -2,6 +2,7 @@ package com.example.DevTutor.tools;
 
 import com.example.DevTutor.entity.User;
 import com.example.DevTutor.repository.UserRepository;
+import com.example.DevTutor.service.UsageLimitService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -29,12 +30,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 public class GithubApiTools {
+
+    public static final String GITHUB_ALLOWED = "githubAllowed";
 
     private static final int MAX_RESULTS = 5;
     private static final int MAX_PER_PAGE = 10;
@@ -52,11 +56,14 @@ public class GithubApiTools {
     private final List<Endpoint> endpoints;
     private final Map<Endpoint, Pattern> pathPatterns = new HashMap<>();
     private final UserRepository userRepository;
+    private final UsageLimitService usageLimitService;
     private final String sharedToken;
     private final RestClient github = RestClient.create();
 
-    public GithubApiTools(UserRepository userRepository, @Value("${github.token}") String sharedToken) {
+    public GithubApiTools(UserRepository userRepository, UsageLimitService usageLimitService,
+                          @Value("${github.token}") String sharedToken) {
         this.userRepository = userRepository;
+        this.usageLimitService = usageLimitService;
         this.sharedToken = sharedToken;
         try (InputStream in = new ClassPathResource("github/github-api-get.json").getInputStream()) {
             endpoints = Arrays.asList(JsonMapper.builder().build().readValue(in, Endpoint[].class));
@@ -108,14 +115,18 @@ public class GithubApiTools {
             return Map.of("success", false, "error", e.getMessage());
         }
         Optional<User> user = currentUser(toolContext);
-        if (user.isEmpty() || !user.get().hasProAccess()) {
-            return Map.of("success", false,
-                    "error", "GitHub is a DevGuide Pro feature. Tell the student to upgrade to Pro to use it.");
+        if (user.isEmpty()) {
+            return Map.of("success", false, "error", "No logged-in student.");
         }
         Optional<String> userToken = user.map(User::getGithubToken).filter(token -> !token.isBlank());
         if (userToken.isEmpty() && isMyAccountPath(path)) {
             return Map.of("success", false,
                     "error", "The student has not connected GitHub. Ask them to connect GitHub in Settings.");
+        }
+        if (!githubAllowed(toolContext, user.get().getEmail())) {
+            return Map.of("success", false,
+                    "error", "The student used all free GitHub messages for today. Tell them it resets at "
+                            + "midnight UTC, or they can upgrade to DevGuide Pro.");
         }
         try {
             String body = github.get()
@@ -197,6 +208,19 @@ public class GithubApiTools {
 
     static boolean isMyAccountPath(String path) {
         return path.equals("/issues") || path.equals("/user") || path.startsWith("/user/");
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean githubAllowed(ToolContext toolContext, String email) {
+        Object saved = toolContext.getContext().get(GITHUB_ALLOWED);
+        if (!(saved instanceof AtomicReference<?>)) {
+            return usageLimitService.useOneGithubMessage(email);
+        }
+        AtomicReference<Boolean> allowed = (AtomicReference<Boolean>) saved;
+        if (allowed.get() == null) {
+            allowed.set(usageLimitService.useOneGithubMessage(email));
+        }
+        return allowed.get();
     }
 
     private Optional<User> currentUser(ToolContext toolContext) {
