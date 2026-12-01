@@ -82,6 +82,7 @@ export default function AppsTab() {
           logo="/github.svg"
           name="GitHub"
           connected={user.githubConnected}
+          locked={!user.pro}
           text={
             user.githubConnected
               ? "Your tutor can read your repositories when you ask"
@@ -107,6 +108,7 @@ export default function AppsTab() {
           logo="/trello.svg"
           name="Trello"
           connected={user.trelloConnected}
+          locked={!user.pro}
           text={
             user.trelloConnected
               ? "Your tutor can create cards and checklists when you ask"
