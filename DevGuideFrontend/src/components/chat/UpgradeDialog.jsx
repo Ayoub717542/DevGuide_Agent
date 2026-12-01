@@ -1,6 +1,10 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, Code, FileText, Lock, MessageSquare, RotateCcw, SquareKanban, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { getMe } from "../../api/Client";
+import { openCheckout } from "../../api/paddle";
+import { useAuth } from "../../context/AuthContext";
 
 const PRO_MESSAGES_PER_DAY = 30;
 
@@ -44,6 +48,21 @@ function resetTime() {
   return nextUtcMidnight.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForPro(setUser) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await wait(2000);
+    const me = await getMe().catch(() => null);
+    if (me?.pro) {
+      setUser(me);
+      toast.success("Welcome to DevGuide Pro");
+      return;
+    }
+  }
+  toast("Payment received. Pro will be active in a moment, try refreshing the page.");
+}
+
 function Logo() {
   return (
     <div className="mx-auto mb-5 grid size-20 place-items-center rounded-[1.25rem] border border-white/15 bg-gradient-to-b from-[#161B22] to-[#0E1117] shadow-[0_0.75rem_1.75rem_rgb(0_0_0/0.55)] max-sm:mb-4 max-sm:size-16 [@media(max-height:32rem)]:hidden">
@@ -59,8 +78,19 @@ function Logo() {
 export default function UpgradeDialog({ reason, onClose }) {
   const content = REASONS[reason] ?? REASONS.messages;
 
-  const checkout = () => {
-    toast("Checkout is coming soon");
+  const { setUser } = useAuth();
+  const [opening, setOpening] = useState(false);
+
+  const checkout = async () => {
+    setOpening(true);
+    try {
+      await openCheckout(() => waitForPro(setUser));
+      onClose();
+    } catch (e) {
+      toast.error(e.response?.data?.message || e.message || "Could not open the checkout.");
+    } finally {
+      setOpening(false);
+    }
   };
 
   return (
@@ -113,10 +143,11 @@ export default function UpgradeDialog({ reason, onClose }) {
               <button
                 type="button"
                 onClick={checkout}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-white text-[0.9375rem] font-medium text-[#0E1117] transition-[background-color,transform] duration-150 hover:bg-[#E6EDF3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link active:scale-[0.99]"
+                disabled={opening}
+                className="disabled:cursor-wait disabled:opacity-80 flex h-11 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-white text-[0.9375rem] font-medium text-[#0E1117] transition-[background-color,transform] duration-150 hover:bg-[#E6EDF3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link active:scale-[0.99]"
               >
-                Continue to checkout · $19
-                <ArrowRight className="size-4" />
+                {opening ? "Opening checkout…" : "Continue to checkout · $19"}
+                {!opening && <ArrowRight className="size-4" />}
               </button>
             </div>
 
