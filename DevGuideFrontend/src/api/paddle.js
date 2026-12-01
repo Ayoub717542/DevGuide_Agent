@@ -12,6 +12,14 @@ function loadPaddle() {
   paddlePromise ??= initializePaddle({
     environment: import.meta.env.VITE_PADDLE_ENV || "sandbox",
     token,
+    checkout: {
+      settings: {
+        theme: "dark",
+        variant: "one-page",
+        showAddDiscounts: false,
+        showAddTaxId: false,
+      },
+    },
     eventCallback: (event) => {
       if (event.name === "checkout.completed") onPaid();
     },
