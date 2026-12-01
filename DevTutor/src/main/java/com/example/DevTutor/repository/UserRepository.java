@@ -43,4 +43,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
               and (u.lastPdfUploadDate is null or u.lastPdfUploadDate <> :today)
             """)
     int usePdfUpload(@Param("userId") Long userId, @Param("today") LocalDate today);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            update User u set
+                u.githubMessagesToday = case when u.githubMessagesDate = :today then u.githubMessagesToday + 1 else 1 end,
+                u.githubMessagesDate = :today
+            where u.id = :userId
+              and (u.githubMessagesDate is null or u.githubMessagesDate <> :today or u.githubMessagesToday < :limit)
+            """)
+    int useGithubMessage(@Param("userId") Long userId, @Param("today") LocalDate today, @Param("limit") int limit);
 }

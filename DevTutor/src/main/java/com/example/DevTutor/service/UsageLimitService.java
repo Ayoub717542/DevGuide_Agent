@@ -17,13 +17,16 @@ public class UsageLimitService {
     private final UserRepository userRepository;
     private final int freeMessagesPerDay;
     private final int proMessagesPerDay;
+    private final int freeGithubMessagesPerDay;
 
     public UsageLimitService(UserRepository userRepository,
                              @Value("${app.limits.free-messages-per-day}") int freeMessagesPerDay,
-                             @Value("${app.limits.pro-messages-per-day}") int proMessagesPerDay) {
+                             @Value("${app.limits.pro-messages-per-day}") int proMessagesPerDay,
+                             @Value("${app.limits.free-github-messages-per-day}") int freeGithubMessagesPerDay) {
         this.userRepository = userRepository;
         this.freeMessagesPerDay = freeMessagesPerDay;
         this.proMessagesPerDay = proMessagesPerDay;
+        this.freeGithubMessagesPerDay = freeGithubMessagesPerDay;
     }
 
     public boolean useOneMessage(String email) {
@@ -51,6 +54,14 @@ public class UsageLimitService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "The free plan allows 1 PDF per day. Upgrade to Pro for more.");
         }
+    }
+
+    public boolean useOneGithubMessage(String email) {
+        User user = findUser(email);
+        if (user.hasProAccess()) {
+            return true;
+        }
+        return userRepository.useGithubMessage(user.getId(), today(), freeGithubMessagesPerDay) == 1;
     }
 
     private User findUser(String email) {

@@ -41,7 +41,7 @@ class UsageLimitServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UsageLimitService(userRepository, 20, 30);
+        service = new UsageLimitService(userRepository, 20, 30, 2);
         user = new User();
         user.setId(7L);
         user.setEmail(EMAIL);
@@ -98,6 +98,26 @@ class UsageLimitServiceTest {
                 () -> service.useOnePdfUpload(EMAIL));
 
         assertEquals(HttpStatus.FORBIDDEN.value(), ex.getStatusCode().value());
+    }
+
+    @Test
+    void freeUserGetsTwoGithubMessagesThenIsRefused() {
+        when(userRepository.useGithubMessage(7L, LocalDate.now(ZoneOffset.UTC), 2)).thenReturn(1, 1, 0);
+
+        assertTrue(service.useOneGithubMessage(EMAIL));
+        assertTrue(service.useOneGithubMessage(EMAIL));
+        assertFalse(service.useOneGithubMessage(EMAIL));
+    }
+
+    @Test
+    void proAndAdminGithubMessagesAreNeverCounted() {
+        user.setSubscriptionStatus(SubscriptionStatus.ACTIVE);
+        assertTrue(service.useOneGithubMessage(EMAIL));
+        user.setSubscriptionStatus(null);
+        user.setRole(Roles.ADMIN);
+        assertTrue(service.useOneGithubMessage(EMAIL));
+
+        verify(userRepository, never()).useGithubMessage(anyLong(), any(), anyInt());
     }
 
     @Test

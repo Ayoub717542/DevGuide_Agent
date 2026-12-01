@@ -83,6 +83,11 @@ public class User implements UserDetails {
 
     private LocalDate lastPdfUploadDate;
 
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int githubMessagesToday;
+
+    private LocalDate githubMessagesDate;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
