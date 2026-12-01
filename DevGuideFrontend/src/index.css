@@ -106,8 +106,14 @@ body {
 
 @keyframes upgrade-spin { to { --upgrade-angle: 360deg; } }
 
+.pro-ring {
+  background: conic-gradient(from var(--upgrade-angle), #3FB950, #6CA4F8, #2DBAA0, #3FB950);
+  animation: upgrade-spin 4s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .upgrade-glow::before { animation: none; }
+  .pro-ring { animation: none; }
 }
 
 @theme inline {

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { LogOut, Plus, Search, Settings } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmDialog } from "../ui/confirm-dialog";
+import { ProBadge, UserAvatar } from "../ui/user-avatar";
 import ChatList from "./ChatList";
 
 export default function Sidebar({ open, onClose, chats, chatsFailed, chatsLoading, onRetryChats, chatError, activeId, onSettings, onSelect, onNew, onRename, onDelete }) {
@@ -57,11 +58,12 @@ export default function Sidebar({ open, onClose, chats, chatsFailed, chatsLoadin
       />
 
       <div className="flex items-center gap-2.5 border-t px-3 py-3">
-        <div className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-[0.8125rem] font-semibold">
-          {name[0].toUpperCase()}
-        </div>
+        <UserAvatar name={name} pro={user.pro} className="size-8 text-[0.8125rem] font-semibold" />
         <div className="min-w-0 text-sm">
-          <div className="truncate font-medium">{name}</div>
+          <div className="flex items-center gap-1.5">
+            <span className="truncate font-medium">{name}</span>
+            {user.pro && <ProBadge className="shrink-0" />}
+          </div>
           <div className="truncate text-xs text-muted-foreground">{user.email}</div>
         </div>
         <div className="ml-auto flex shrink-0 gap-1">

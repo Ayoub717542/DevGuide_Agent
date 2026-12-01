@@ -1,4 +1,5 @@
 import { useAuth } from "../../context/AuthContext";
+import { ProBadge, UserAvatar } from "../ui/user-avatar";
 import { Block } from "./Block";
 import DeleteAccount from "./DeleteAccount";
 import EmailRow from "./EmailRow";
@@ -12,11 +13,12 @@ export default function AccountTab() {
   return (
     <>
       <div className="mb-6 flex items-center gap-4">
-        <div className="grid size-14 place-items-center rounded-full border bg-card text-xl font-medium">
-          {name[0].toUpperCase()}
-        </div>
-        <div>
-          <b className="block text-base font-medium lg:text-lg">{name}</b>
+        <UserAvatar name={name} pro={user.pro} border className="size-14 text-xl font-medium" />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <b className="truncate text-base font-medium lg:text-lg">{name}</b>
+            {user.pro && <ProBadge className="shrink-0" />}
+          </div>
           <span className="text-sm text-muted-foreground lg:text-[0.9375rem]">{user.email}</span>
         </div>
       </div>

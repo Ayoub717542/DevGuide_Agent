@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { updateRole } from "../../api/admin";
 import { Button } from "../ui/button";
+import { ProBadge } from "../ui/user-avatar";
 import { Row } from "./Block";
 
 export default function UserRow({ user, isMe, onChanged, onDelete }) {
@@ -27,6 +28,7 @@ export default function UserRow({ user, isMe, onChanged, onDelete }) {
     <span className="[overflow-wrap:anywhere]">
       {name}
       {isMe && <span className="ml-1.5 font-normal text-muted-foreground">(you)</span>}
+      {user.pro && user.role !== "ADMIN" && <ProBadge className="ml-1.5 align-middle" />}
     </span>
   );
 
