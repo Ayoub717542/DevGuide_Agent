@@ -10,5 +10,6 @@ public interface UserMapper {
 
     @Mapping(target = "githubConnected", expression = "java(user.getGithubToken() != null)")
     @Mapping(target = "trelloConnected", expression = "java(user.getTrelloAccessToken() != null)")
+    @Mapping(target = "pro", expression = "java(user.hasProAccess())")
     UserResponse toResponse(User user);
 }

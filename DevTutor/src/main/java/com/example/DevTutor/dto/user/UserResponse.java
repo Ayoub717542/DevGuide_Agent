@@ -17,4 +17,5 @@ public class UserResponse {
     private boolean githubConnected;
     private boolean trelloConnected;
     private boolean emailVerified;
+    private boolean pro;
 }
