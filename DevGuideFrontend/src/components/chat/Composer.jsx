@@ -94,7 +94,7 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
             <span
               key={example}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 truncate px-1 leading-6 text-muted-foreground duration-500 animate-in fade-in"
+              className="pointer-events-none absolute inset-x-0 top-0 px-1 leading-6 text-muted-foreground duration-500 animate-in fade-in"
             >
               {EXAMPLES[example]}
             </span>
@@ -135,13 +135,13 @@ function Toggle({ icon: Icon, label, on, onClick }) {
         onClick={onClick}
         aria-pressed={on}
         aria-label={label}
-        className={`inline-flex h-7.5 items-center gap-1.5 rounded-lg border px-2.5 text-[0.78125rem] ${
+        className={`inline-flex h-7.5 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[0.78125rem] ${
           on ? "border-border bg-foreground/5 text-foreground" : "border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
         }`}
       >
         {on && <span className="size-1.5 rounded-full bg-success" />}
         <Icon className="size-4" />
-        <span className="hidden sm:inline">{label}</span>
+        <span className={on ? "duration-200 motion-safe:animate-in motion-safe:fade-in sm:animate-none" : "hidden sm:inline"}>{label}</span>
       </button>
     </Tip>
   );
