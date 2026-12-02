@@ -5,6 +5,7 @@ import DeleteAccount from "./DeleteAccount";
 import EmailRow from "./EmailRow";
 import NameRow from "./NameRow";
 import PasswordBlock from "./PasswordBlock";
+import PlanBlock from "./PlanBlock";
 
 export default function AccountTab() {
   const { user } = useAuth();
@@ -28,6 +29,7 @@ export default function AccountTab() {
         <EmailRow />
       </Block>
 
+      <PlanBlock />
       <PasswordBlock />
       <DeleteAccount />
     </>

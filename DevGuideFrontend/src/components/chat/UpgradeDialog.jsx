@@ -17,6 +17,10 @@ const REASONS = {
     text: "The free plan includes 1 PDF a day. Pro lets you upload as many as you need.",
     usage: (reset) => `1 / 1 PDF today · resets at ${reset}`,
   },
+  plan: {
+    text: "Get more room to practice, Trello in your chat and unlimited GitHub for your repos.",
+    usage: () => "You're on the free plan",
+  },
   pro: {
     text: "Trello works inside your chat with Pro. Plan your cards and checklists while you learn.",
     usage: () => "Included with Pro",

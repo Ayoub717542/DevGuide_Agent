@@ -30,6 +30,8 @@ function loadPaddle() {
   return paddlePromise;
 }
 
+export const cancelSubscription = () => axiosApi.post("/api/paddle/cancel");
+
 export async function openCheckout(paid) {
   const { data } = await axiosApi.post("/api/paddle/checkout");
   const paddle = await loadPaddle();
