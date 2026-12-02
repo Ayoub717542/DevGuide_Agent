@@ -3,8 +3,19 @@ import { ArrowUp, Lightbulb, Paperclip, Square, Terminal, X } from "lucide-react
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import FileLabel from "./FileLabel";
 
+const EXAMPLES = [
+  "Explain Java streams with an example",
+  "Why does my useEffect run twice?",
+  "Quiz me on SQL joins",
+  "Review my Spring Boot controller",
+];
+
 export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
   const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [example, setExample] = useState(0);
+  const [reduceMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const showExamples = !text && !focused && !reduceMotion;
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [hintMode, setHintMode] = useState(false);
@@ -16,6 +27,12 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
     input.style.height = "auto";
     input.style.height = `${input.scrollHeight}px`;
   }, [text]);
+
+  useEffect(() => {
+    if (!showExamples) return;
+    const timer = setInterval(() => setExample((current) => (current + 1) % EXAMPLES.length), 3000);
+    return () => clearInterval(timer);
+  }, [showExamples]);
 
   const send = async () => {
     const content = text.trim();
@@ -60,16 +77,29 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
             </FileLabel>
           </div>
         )}
-        <textarea
-          ref={inputRef}
-          rows={2}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Ask about your code, a concept, or your repo…"
-          aria-label="Your question"
-          className="block max-h-48 w-full resize-none overflow-y-auto bg-transparent px-1 leading-6 outline-none placeholder:text-muted-foreground"
-        />
+        <div className="relative">
+          <textarea
+            ref={inputRef}
+            rows={2}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={showExamples ? "" : "Ask about your code, a concept, or your repo…"}
+            aria-label="Your question"
+            className="block max-h-48 w-full resize-none overflow-y-auto bg-transparent px-1 leading-6 outline-none placeholder:text-muted-foreground"
+          />
+          {showExamples && (
+            <span
+              key={example}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 truncate px-1 leading-6 text-muted-foreground duration-500 animate-in fade-in"
+            >
+              {EXAMPLES[example]}
+            </span>
+          )}
+        </div>
         <div className="mt-2 flex items-center gap-1.5">
           {onUploadPdf && (
             <label className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[0.78125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
