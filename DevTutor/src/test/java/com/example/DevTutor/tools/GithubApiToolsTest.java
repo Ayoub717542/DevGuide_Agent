@@ -101,6 +101,7 @@ class GithubApiToolsTest {
     private GithubApiTools toolsFor() {
         User user = new User();
         user.setEmail(EMAIL);
+        user.setGithubLogin("octocat");
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         return new GithubApiTools(userRepository, usageLimitService, "shared-token");
@@ -108,6 +109,17 @@ class GithubApiToolsTest {
 
     private static ToolContext context() {
         return new ToolContext(Map.of("userEmail", EMAIL, GithubApiTools.GITHUB_ALLOWED, new AtomicReference<Boolean>()));
+    }
+
+    @Test
+    void onlyOwnGithubPathsCount() {
+        assertTrue(GithubApiTools.isOwnGithubPath("/repos/Octocat/hello/issues", "octocat"));
+        assertTrue(GithubApiTools.isOwnGithubPath("/user/repos", "octocat"));
+        assertTrue(GithubApiTools.isOwnGithubPath("/issues", null));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/facebook/react/issues", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/octocat-fan/hello/issues", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/search/repositories", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/octocat/hello/issues", null));
     }
 
     @Test

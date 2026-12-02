@@ -123,7 +123,7 @@ public class GithubApiTools {
             return Map.of("success", false,
                     "error", "The student has not connected GitHub. Ask them to connect GitHub in Settings.");
         }
-        if (!githubAllowed(toolContext, user.get().getEmail())) {
+        if (isOwnGithubPath(path, user.get().getGithubLogin()) && !githubAllowed(toolContext, user.get().getEmail())) {
             return Map.of("success", false,
                     "error", "The student used all free GitHub messages for today. Tell them it resets at "
                             + "midnight UTC, or they can upgrade to DevGuide Pro.");
@@ -208,6 +208,14 @@ public class GithubApiTools {
 
     static boolean isMyAccountPath(String path) {
         return path.equals("/issues") || path.equals("/user") || path.startsWith("/user/");
+    }
+
+    static boolean isOwnGithubPath(String path, String githubLogin) {
+        if (isMyAccountPath(path)) {
+            return true;
+        }
+        return githubLogin != null
+                && path.toLowerCase(Locale.ROOT).startsWith("/repos/" + githubLogin.toLowerCase(Locale.ROOT) + "/");
     }
 
     @SuppressWarnings("unchecked")
