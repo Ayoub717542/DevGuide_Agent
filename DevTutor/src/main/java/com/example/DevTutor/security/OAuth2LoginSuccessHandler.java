@@ -76,6 +76,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
         if ("github".equals(provider)) {
             user.setGithubToken(accessToken);
+            user.setGithubLogin(profile.getAttribute("login"));
         }
         userRepository.save(user);
 

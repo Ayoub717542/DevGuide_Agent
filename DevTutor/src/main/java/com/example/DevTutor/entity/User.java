@@ -56,6 +56,8 @@ public class User implements UserDetails {
     @Convert(converter = GitHubTokenConverter.class)
     private String githubToken;
 
+    private String githubLogin;
+
     @Convert(converter = GitHubTokenConverter.class)
     @Column(columnDefinition = "TEXT")
     private String trelloAccessToken;

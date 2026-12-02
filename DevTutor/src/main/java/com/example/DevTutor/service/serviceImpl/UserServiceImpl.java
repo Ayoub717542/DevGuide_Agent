@@ -85,6 +85,7 @@ public class UserServiceImpl implements UserServiceInterface {
     public void disconnectGithub(String email) {
         User user = findUser(email);
         user.setGithubToken(null);
+        user.setGithubLogin(null);
         userRepository.save(user);
     }
 
