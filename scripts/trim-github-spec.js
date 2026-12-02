@@ -7,7 +7,7 @@ async function main() {
   const result = [];
   for (const [path, item] of Object.entries(spec.paths)) {
     const get = item.get;
-    if (!get || !TAGS.includes(get.tags?.[0])) continue;
+    if (!get || !(TAGS.includes(get.tags?.[0]) || path === "/search/repositories")) continue;
     const params = [...(item.parameters || []), ...(get.parameters || [])]
       .map(p => p.$ref ? spec.components.parameters[p.$ref.split("/").pop()] : p)
       .map(p => p.name);

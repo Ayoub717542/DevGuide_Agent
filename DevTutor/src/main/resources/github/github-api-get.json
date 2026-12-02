@@ -1550,5 +1550,16 @@
    "per_page",
    "page"
   ]
+ },
+ {
+  "path": "/search/repositories",
+  "summary": "Search repositories",
+  "params": [
+   "q",
+   "sort",
+   "order",
+   "per_page",
+   "page"
+  ]
  }
 ]
