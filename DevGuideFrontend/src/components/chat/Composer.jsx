@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Lightbulb, Paperclip, Square, Terminal, X } from "lucide-react";
+import { ArrowUp, Lightbulb, Paperclip, Terminal, X } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import FileLabel from "./FileLabel";
 
@@ -65,9 +65,9 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
 
   return (
     <div className="mx-auto w-full max-w-190 px-4 pt-3 pb-4 sm:px-7 sm:pb-5.5">
-      <div className="rounded-2xl border bg-card px-3 pt-3 pb-2.5 transition-shadow duration-200 focus-within:border-foreground/25 focus-within:shadow-lg">
+      <div className="rounded-[1.75rem] bg-foreground/6 p-2">
         {file && (
-          <div className="mb-2 ml-0.5">
+          <div className="mb-1.5 px-1 pt-0.5">
             <FileLabel name={uploading ? `Uploading ${file.name}…` : file.name}>
               {!uploading && (
                 <button onClick={() => setFile(null)} aria-label="Remove file" className="text-muted-foreground hover:text-foreground">
@@ -77,51 +77,56 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
             </FileLabel>
           </div>
         )}
-        <div className="relative">
-          <textarea
-            ref={inputRef}
-            rows={2}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder={showExamples ? "" : "Ask about your code, a concept, or your repo…"}
-            aria-label="Your question"
-            className="block max-h-48 w-full resize-none overflow-y-auto bg-transparent px-1 leading-6 outline-none placeholder:text-muted-foreground"
-          />
-          {showExamples && (
-            <span
-              key={example}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 px-1 leading-6 text-muted-foreground duration-500 animate-in fade-in"
-            >
-              {EXAMPLES[example]}
-            </span>
-          )}
-        </div>
-        <div className="mt-2 flex items-center gap-1.5">
-          {onUploadPdf && (
-            <label className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[0.78125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
-              <Paperclip className="size-4" /> <span className="hidden sm:inline">Attach</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden onChange={attach} />
-            </label>
-          )}
-          <Toggle icon={Lightbulb} label="Hint mode" on={hintMode} onClick={() => setHintMode(!hintMode)} />
-          <Toggle icon={Terminal} label="Dev mode" on={devMode} onClick={() => setDevMode(!devMode)} />
-          {busy ? (
-            <Tip label="Stop">
-              <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-8.5 place-items-center rounded-full bg-primary text-primary-foreground">
-                <Square className="size-3.5 fill-current" />
-              </button>
-            </Tip>
-          ) : (
-            <Tip label="Send">
-              <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-8.5 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
-                <ArrowUp className="size-4" />
-              </button>
-            </Tip>
-          )}
+        <div className="rounded-[1.25rem] bg-background p-2 shadow-sm transition-shadow duration-200 focus-within:shadow-lg">
+          <div className="relative">
+            <textarea
+              ref={inputRef}
+              rows={2}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={showExamples ? "" : "Ask about your code, a concept, or your repo…"}
+              aria-label="Your question"
+              className="block max-h-48 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-2 leading-6 outline-none placeholder:text-muted-foreground"
+            />
+            {showExamples && (
+              <span
+                key={example}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 px-2.5 py-2 leading-6 text-muted-foreground duration-500 animate-in fade-in"
+              >
+                {EXAMPLES[example]}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 pt-1">
+            {onUploadPdf && (
+              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[0.875rem] px-2.5 text-[0.78125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
+                <Paperclip className="size-4" /> <span className="hidden sm:inline">Attach</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden onChange={attach} />
+              </label>
+            )}
+            <Toggle icon={Lightbulb} label="Hint mode" on={hintMode} onClick={() => setHintMode(!hintMode)} />
+            <Toggle icon={Terminal} label="Dev mode" on={devMode} onClick={() => setDevMode(!devMode)} />
+            {busy ? (
+              <Tip label="Stop">
+                <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-9 shrink-0 place-items-center rounded-[0.875rem] bg-primary text-primary-foreground transition hover:bg-primary/85 active:scale-95">
+                  <span className="relative grid size-6 place-items-center">
+                    <span className="absolute inset-0 rounded-full border-2 border-current/20 border-t-current motion-safe:animate-spin" />
+                    <span className="size-2 rounded-[0.125rem] bg-current" />
+                  </span>
+                </button>
+              </Tip>
+            ) : (
+              <Tip label="Send">
+                <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-9 shrink-0 place-items-center rounded-[0.875rem] bg-primary text-primary-foreground transition hover:bg-primary/85 active:scale-95 disabled:bg-foreground/7 disabled:text-foreground/35">
+                  <ArrowUp className="size-4" />
+                </button>
+              </Tip>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -135,7 +140,7 @@ function Toggle({ icon: Icon, label, on, onClick }) {
         onClick={onClick}
         aria-pressed={on}
         aria-label={label}
-        className={`inline-flex h-7.5 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[0.78125rem] ${
+        className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[0.875rem] border px-2.5 text-[0.78125rem] ${
           on ? "border-border bg-foreground/5 text-foreground" : "border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
         }`}
       >
