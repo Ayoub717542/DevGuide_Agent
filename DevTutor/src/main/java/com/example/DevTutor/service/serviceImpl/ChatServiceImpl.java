@@ -27,6 +27,7 @@ import com.example.DevTutor.tools.ToolGroupAdvisor;
 import com.example.DevTutor.tools.ToolRouter;
 import com.example.DevTutor.tools.UntrustedToolCallback;
 import java.util.stream.Collectors;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import com.example.DevTutor.repository.QuizResultRepository;
@@ -47,6 +48,7 @@ import org.springframework.ai.chat.memory.repository.jdbc.JdbcChatMemoryReposito
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
@@ -75,6 +77,7 @@ import java.util.List;
 
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -125,6 +128,7 @@ public class ChatServiceImpl implements ChatService {
             """;
 
     private final ChatClient chatClient;
+    private final ChatClient proChatClient;
     private final ChatClient summaryClient;
     private final QuestionAnswerAdvisor questionAnswerAdvisor;
     private final UploadedDocumentRepository uploadedDocumentRepository;
@@ -190,6 +194,7 @@ public class ChatServiceImpl implements ChatService {
             ImageTools imageTools,
             GithubApiTools githubApiTools,
             ChatClient.Builder builder,
+            @Qualifier("paidChatModel") ChatModel paidChatModel,
             ToolCallingManager toolCallingManager,
             ChatMemory chatMemory,
             VectorStore vectorStore,
@@ -266,12 +271,14 @@ public class ChatServiceImpl implements ChatService {
                                 .order(Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER + 50)
                                 .build();
 
-        this.chatClient = builder
+        Function<ChatClient.Builder, ChatClient> tutor = tutorBuilder -> tutorBuilder
                 .defaultSystem(guide)
                 .defaultTools(codeRunnerTools, learnerNoteTools)
                 .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build(),
                         new ToolGroupAdvisor(toolCallingManager))
                 .build();
+        this.chatClient = tutor.apply(builder);
+        this.proChatClient = tutor.apply(ChatClient.builder(paidChatModel));
     }
 
     @Override
@@ -470,7 +477,7 @@ public class ChatServiceImpl implements ChatService {
         if (!offeredRules.isEmpty()) {
             tools.add(EnableTools.create(offeredRules));
         }
-        return chatClient.prompt()
+        return (pro ? proChatClient : chatClient).prompt()
                 .system(guide + quizScores() + learnerNotes() + checkpoint(conversation.getId())
                         + preferences()
                         + (firstMessage ? dueReviews(request.getContent()) : "")
