@@ -43,6 +43,7 @@ public class GithubApiTools {
     private static final int MAX_RESULTS = 5;
     private static final int MAX_PER_PAGE = 10;
     private static final int MAX_ANSWER_CHARS = 3_000;
+    private static final int MAX_ERROR_CHARS = 300;
     private static final String SAFE_VALUE = "[A-Za-z0-9._-]+";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^}]+}");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -144,8 +145,17 @@ public class GithubApiTools {
                     "cut", cut);
         } catch (RestClientResponseException e) {
             log.warn("GitHub API call failed: {} {}", e.getStatusCode(), uri.getPath());
-            return Map.of("success", false, "error", "GitHub answered " + e.getStatusCode().value());
+            return Map.of("success", false, "error", errorText(e.getStatusCode().value(), e.getResponseBodyAsString()));
         }
+    }
+
+    static String errorText(int status, String body) {
+        String text = "GitHub answered " + status;
+        if (body == null || body.isBlank()) {
+            return text;
+        }
+        String details = body.replaceAll("\\s+", " ").trim();
+        return text + ": " + (details.length() > MAX_ERROR_CHARS ? details.substring(0, MAX_ERROR_CHARS) : details);
     }
 
     URI checkedUri(String path, Map<String, String> params) {

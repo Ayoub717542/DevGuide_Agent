@@ -51,6 +51,32 @@ class GithubApiToolsTest {
     }
 
     @Test
+    void acceptsRepositorySearch() {
+        URI uri = tools.checkedUri("/search/repositories",
+                Map.of("q", "stars:>100000", "sort", "stars", "per_page", "50"));
+
+        assertEquals("/search/repositories", uri.getPath());
+        assertTrue(uri.getQuery().contains("sort=stars"));
+        assertTrue(uri.getQuery().contains("per_page=10"));
+    }
+
+    @Test
+    void errorTellsTheAiWhatGithubDidNotLike() {
+        String body = """
+                {"message":"Validation Failed",
+                 "errors":[{"resource":"Search","field":"q","code":"missing"}]}
+                """;
+
+        String error = GithubApiTools.errorText(422, body);
+
+        assertTrue(error.startsWith("GitHub answered 422: "));
+        assertTrue(error.contains("\"field\":\"q\""));
+        assertFalse(error.contains("\n"));
+        assertEquals("GitHub answered 404", GithubApiTools.errorText(404, ""));
+        assertTrue(GithubApiTools.errorText(500, "x".repeat(1000)).length() < 350);
+    }
+
+    @Test
     void refusesDotDotPath() {
         assertThrows(IllegalArgumentException.class, () -> tools.checkedUri("/repos/../secrets", null));
     }
