@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { BorderBeam } from "border-beam";
 import { toast } from "sonner";
 import { API_URL } from "../../api/axiosApi";
 import { getMe } from "../../api/Client";
@@ -126,9 +127,11 @@ export default function AppsTab() {
               Disconnect
             </Button>
           ) : !user.pro ? (
-            <Button variant="outline" onClick={() => setUpgrade("pro")}>
-              Get Pro
-            </Button>
+            <BorderBeam size="sm" colorVariant="ocean" theme="dark">
+              <Button variant="outline" onClick={() => setUpgrade("pro")}>
+                Get Pro
+              </Button>
+            </BorderBeam>
           ) : (
             <Button variant="outline" disabled={busy} onClick={connectTrello}>
               Connect

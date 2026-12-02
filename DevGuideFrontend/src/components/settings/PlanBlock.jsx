@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BorderBeam } from "border-beam";
 import { toast } from "sonner";
 import { getMe } from "../../api/Client";
 import { cancelSubscription } from "../../api/paddle";
@@ -51,7 +52,9 @@ export default function PlanBlock() {
     return (
       <Block title="Plan" lead="What your tutor can do for you each day">
         <Row title="Free plan" help={<Help>20 messages, 1 PDF and 2 GitHub messages about your repos a day</Help>}>
-          <Button variant="outline" onClick={() => setUpgrade("plan")}>Get Pro</Button>
+          <BorderBeam size="sm" colorVariant="ocean" theme="dark">
+            <Button variant="outline" onClick={() => setUpgrade("plan")}>Get Pro</Button>
+          </BorderBeam>
         </Row>
         <UpgradeDialog reason={upgrade} onClose={() => setUpgrade(null)} />
       </Block>
