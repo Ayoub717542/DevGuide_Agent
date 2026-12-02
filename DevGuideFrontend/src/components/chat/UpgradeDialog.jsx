@@ -18,7 +18,7 @@ const REASONS = {
     usage: (reset) => `1 / 1 PDF today · resets at ${reset}`,
   },
   pro: {
-    text: "GitHub and Trello work inside your chat with Pro. Read your repos and plan your cards while you learn.",
+    text: "Trello works inside your chat with Pro. Plan your cards and checklists while you learn.",
     usage: () => "Included with Pro",
   },
 };
@@ -36,7 +36,7 @@ function GithubIcon() {
 const FEATURES = [
   { icon: <MessageSquare />, label: `${PRO_MESSAGES_PER_DAY} messages a day` },
   { icon: <FileText />, label: "Unlimited PDF uploads" },
-  { icon: <GithubIcon />, label: "GitHub in your chat" },
+  { icon: <GithubIcon />, label: "Unlimited GitHub for your repos" },
   { icon: <SquareKanban />, label: "Trello boards and cards" },
   { icon: <Code />, label: "More quizzes and challenges" },
   { icon: <RotateCcw />, label: "Cancel anytime" },
