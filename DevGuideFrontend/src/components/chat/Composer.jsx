@@ -48,7 +48,7 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
 
   return (
     <div className="mx-auto w-full max-w-190 px-4 pt-3 pb-4 sm:px-7 sm:pb-5.5">
-      <div className="rounded-xl border bg-card px-3 pt-3 pb-2.5 focus-within:border-foreground/25">
+      <div className="rounded-2xl border bg-card px-3 pt-3 pb-2.5 transition-shadow duration-200 focus-within:border-foreground/25 focus-within:shadow-lg">
         {file && (
           <div className="mb-2 ml-0.5">
             <FileLabel name={uploading ? `Uploading ${file.name}…` : file.name}>
@@ -81,13 +81,13 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
           <Toggle icon={Terminal} label="Dev mode" on={devMode} onClick={() => setDevMode(!devMode)} />
           {busy ? (
             <Tip label="Stop">
-              <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground">
+              <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-8.5 place-items-center rounded-full bg-primary text-primary-foreground">
                 <Square className="size-3.5 fill-current" />
               </button>
             </Tip>
           ) : (
             <Tip label="Send">
-              <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground disabled:opacity-40">
+              <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-8.5 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
                 <ArrowUp className="size-4" />
               </button>
             </Tip>
