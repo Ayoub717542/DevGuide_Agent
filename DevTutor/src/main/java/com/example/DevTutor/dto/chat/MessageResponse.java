@@ -24,4 +24,5 @@ public class MessageResponse {
     private List<SourceResponse> sources;
     private String imageUrl;
     private List<GeneratedDocumentResponse> documents;
+    private boolean githubLimitReached;
 }

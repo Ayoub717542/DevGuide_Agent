@@ -292,7 +292,7 @@ public class ChatServiceImpl implements ChatService {
         long aiStart = System.nanoTime();
         ChatClientResponse aiResponse;
         try {
-            aiResponse = buildPrompt(request, conversation, media, toolGroups, pro)
+            aiResponse = buildPrompt(request, conversation, media, toolGroups, pro, new AtomicReference<>())
                 .call()
                 .chatClientResponse();
         } catch (RuntimeException e) {
@@ -332,11 +332,12 @@ public class ChatServiceImpl implements ChatService {
         AtomicReference<ChatClientResponse> lastChunk = new AtomicReference<>();
         AtomicReference<Object> retrieved = new AtomicReference<>();
         AtomicBoolean answered = new AtomicBoolean();
+        AtomicReference<Boolean> githubAllowed = new AtomicReference<>();
         long aiStart = System.nanoTime();
 
         Flux<ServerSentEvent<Object>> deltas;
         try {
-            deltas = buildPrompt(request, conversation, media, toolGroups, pro)
+            deltas = buildPrompt(request, conversation, media, toolGroups, pro, githubAllowed)
                     .stream()
                     .chatClientResponse()
                     .doOnNext(chunk -> {
@@ -367,6 +368,7 @@ public class ChatServiceImpl implements ChatService {
             Message savedAnswer = saveAnswer(conversation, answer.toString(), email);
             answered.set(true);
             MessageResponse response = toReplyResponse(savedAnswer, userMessage, toSources(retrieved.get()));
+            response.setGithubLimitReached(Boolean.FALSE.equals(githubAllowed.get()));
             return ServerSentEvent.<Object>builder(response).event("done").build();
         });
 
@@ -460,7 +462,7 @@ public class ChatServiceImpl implements ChatService {
 
     private ChatClient.ChatClientRequestSpec buildPrompt(
             MessageRequest request, Conversation conversation, Media media, Set<ToolRouter.Group> toolGroups,
-            boolean pro) {
+            boolean pro, AtomicReference<Boolean> githubAllowed) {
         boolean firstMessage = messageRepository.countByConversationId(conversation.getId()) == 1;
         List<Advisor> requestAdvisors = toolGroups.contains(ToolRouter.Group.UPLOADED_PDF)
                 ? List.of(questionAnswerAdvisor)
@@ -508,7 +510,7 @@ public class ChatServiceImpl implements ChatService {
                 .toolContext(Map.of(
                         "conversationId", conversation.getId(),
                         "userEmail", email,
-                        GithubApiTools.GITHUB_ALLOWED, new AtomicReference<Boolean>()));
+                        GithubApiTools.GITHUB_ALLOWED, githubAllowed));
     }
 
     private void removeUnansweredQuestion(Long conversationId, Message userMessage) {
