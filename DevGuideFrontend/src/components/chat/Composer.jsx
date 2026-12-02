@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Lightbulb, Paperclip, Square, Terminal, X } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import FileLabel from "./FileLabel";
 
 export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
@@ -79,13 +80,17 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
           <Toggle icon={Lightbulb} label="Hint mode" on={hintMode} onClick={() => setHintMode(!hintMode)} />
           <Toggle icon={Terminal} label="Dev mode" on={devMode} onClick={() => setDevMode(!devMode)} />
           {busy ? (
-            <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground">
-              <Square className="size-3.5 fill-current" />
-            </button>
+            <Tip label="Stop">
+              <button onClick={onStop} aria-label="Stop" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground">
+                <Square className="size-3.5 fill-current" />
+              </button>
+            </Tip>
           ) : (
-            <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground disabled:opacity-40">
-              <ArrowUp className="size-4" />
-            </button>
+            <Tip label="Send">
+              <button onClick={send} disabled={!text.trim() || uploading} aria-label="Send" className="ml-auto grid size-8.5 place-items-center rounded-[0.5625rem] bg-primary text-primary-foreground disabled:opacity-40">
+                <ArrowUp className="size-4" />
+              </button>
+            </Tip>
           )}
         </div>
       </div>
@@ -95,18 +100,28 @@ export default function Composer({ busy, onSend, onStop, onUploadPdf }) {
 
 function Toggle({ icon: Icon, label, on, onClick }) {
   return (
-    <button
-      onClick={onClick}
-      aria-pressed={on}
-      aria-label={label}
-      title={label}
-      className={`inline-flex h-7.5 items-center gap-1.5 rounded-lg border px-2.5 text-[0.78125rem] ${
-        on ? "border-border bg-foreground/5 text-foreground" : "border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-      }`}
-    >
-      {on && <span className="size-1.5 rounded-full bg-success" />}
-      <Icon className="size-4" />
-      <span className="hidden sm:inline">{label}</span>
-    </button>
+    <Tip label={`${label}: ${on ? "on" : "off"}`}>
+      <button
+        onClick={onClick}
+        aria-pressed={on}
+        aria-label={label}
+        className={`inline-flex h-7.5 items-center gap-1.5 rounded-lg border px-2.5 text-[0.78125rem] ${
+          on ? "border-border bg-foreground/5 text-foreground" : "border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+        }`}
+      >
+        {on && <span className="size-1.5 rounded-full bg-success" />}
+        <Icon className="size-4" />
+        <span className="hidden sm:inline">{label}</span>
+      </button>
+    </Tip>
+  );
+}
+
+function Tip({ label, children }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
