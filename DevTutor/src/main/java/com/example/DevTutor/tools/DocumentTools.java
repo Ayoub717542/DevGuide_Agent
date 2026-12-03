@@ -199,6 +199,41 @@ public class DocumentTools {
     }
 
     @Tool(description = """
+            Search the PDFs uploaded in this conversation by topic.
+            Use it when the student's question is about their PDF.
+            Returns the 4 most related parts with their page numbers.
+            """)
+    public String searchDocument(
+            @ToolParam(description = "What to look for, for example webhook signature")
+            String query,
+
+            ToolContext toolContext
+    ) {
+        if (toolContext == null || !(toolContext.getContext().get("conversationId") instanceof Long conversationId)) {
+            return "The PDF search is not available for this message.";
+        }
+        try {
+            List<Document> pieces = vectorStore.similaritySearch(SearchRequest.builder()
+                    .query(query)
+                    .topK(4)
+                    .filterExpression("conversationId == '" + conversationId + "'")
+                    .build());
+
+            if (pieces.isEmpty()) {
+                return "No matching text was found in the uploaded PDF.";
+            }
+            String text = pieces.stream()
+                    .map(piece -> "[Page " + piece.getMetadata().get("page_number") + "] " + piece.getText())
+                    .collect(Collectors.joining("\n\n"));
+            return UntrustedToolCallback.box(text);
+
+        } catch (RuntimeException e) {
+            log.warn("PDF search failed for conversation {}", conversationId, e);
+            return "The PDF search failed. Please try again.";
+        }
+    }
+
+    @Tool(description = """
             Rewrite a whole PDF uploaded in this conversation into a new styled PDF,
             for example easier to memorize, simpler, or with more examples.
             Use it when the student asks for a new, updated or better version of their PDF.
