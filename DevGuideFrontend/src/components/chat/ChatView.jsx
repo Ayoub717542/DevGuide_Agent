@@ -62,6 +62,7 @@ export default function ChatView({
           onDone: (saved) => {
             setMessages((list) => [...list, saved]);
             loadPending();
+            if (saved.githubLimitReached) setUpgrade("github");
           },
           onError: (message, status) => {
             failed = true;
