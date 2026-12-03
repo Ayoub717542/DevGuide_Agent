@@ -10,6 +10,7 @@ export const changePassword = (currentPassword, newPassword) =>
 export const deleteAccount = () => axiosApi.delete(ME);
 
 export const disconnectGithub = () => axiosApi.delete(`${ME}/github`);
+export const startGithubConnect = () => axiosApi.post(`${ME}/github/connect`);
 
 export const getPreferences = () => axiosApi.get(`${ME}/preferences`).then((res) => res.data);
 

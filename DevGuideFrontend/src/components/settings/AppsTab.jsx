@@ -4,10 +4,10 @@ import { toast } from "sonner";
 import { API_URL } from "../../api/axiosApi";
 import { getMe } from "../../api/Client";
 import { disconnectTrello, finishConnect, getConnectUrl } from "../../api/trello";
-import { disconnectGithub } from "../../api/user";
+import { disconnectGithub, startGithubConnect } from "../../api/user";
 import { useAuth } from "../../context/AuthContext";
 import UpgradeDialog from "../chat/UpgradeDialog";
-import { Button, buttonVariants } from "../ui/button";
+import { Button } from "../ui/button";
 import AppRow from "./AppRow";
 
 const trelloReturn = () => new URLSearchParams(window.location.hash.slice(1));
@@ -15,7 +15,7 @@ const trelloReturn = () => new URLSearchParams(window.location.hash.slice(1));
 function githubText(user) {
   if (!user.pro) return "Free: 2 messages a day about your own repos. Public repos are unlimited.";
   if (user.githubConnected) return "Your tutor can read your repositories when you ask";
-  return "Log in with GitHub to connect. It must use the same email as this account.";
+  return "Connect your GitHub account. It can use a different email than this account.";
 }
 
 function trelloText(user) {
@@ -69,6 +69,18 @@ export default function AppsTab() {
     }
   };
 
+  const connectGithub = async () => {
+    setBusy(true);
+    try {
+      await startGithubConnect();
+      sessionStorage.setItem("connectingGithub", "1");
+      window.location.href = `${API_URL}/oauth2/authorization/github`;
+    } catch {
+      toast.error("Could not open GitHub", { description: "Try again" });
+      setBusy(false);
+    }
+  };
+
   const disconnect = async (action, name) => {
     setBusy(true);
     const request = action().then(refreshUser);
@@ -105,13 +117,9 @@ export default function AppsTab() {
               Disconnect
             </Button>
           ) : (
-            <a
-              href={`${API_URL}/oauth2/authorization/github`}
-              onClick={() => sessionStorage.setItem("connectingGithub", "1")}
-              className={buttonVariants({ variant: "outline" })}
-            >
+            <Button variant="outline" disabled={busy} onClick={connectGithub}>
               Connect
-            </a>
+            </Button>
           )}
         </AppRow>
 
