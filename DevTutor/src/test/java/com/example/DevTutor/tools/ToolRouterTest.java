@@ -169,9 +169,9 @@ class ToolRouterTest {
 
     @Test
     void uploadedPdfAttachesPdfToolsWithoutKeywords() {
-        assertEquals(always(Group.UPLOADED_PDF, Group.DOCUMENTS),
+        assertEquals(always(Group.UPLOADED_PDF),
                 ToolRouter.select(List.of("What is on page 3?"), true));
-        assertEquals(always(Group.UPLOADED_PDF, Group.DOCUMENTS),
+        assertEquals(always(Group.UPLOADED_PDF),
                 ToolRouter.select(List.of(), true));
         assertEquals(ALWAYS, ToolRouter.select(List.of("What is on page 3?"), false));
     }

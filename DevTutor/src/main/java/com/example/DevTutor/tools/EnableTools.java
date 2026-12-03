@@ -59,6 +59,7 @@ public final class EnableTools {
         groups.put("trello_planner", "read or change Trello Planner events and focus time");
         groups.put("documents", "create a PDF or Word document for the student to download");
         groups.put("image", "draw or generate a picture");
+        groups.put("pdf_pages", "read whole pages of the uploaded PDF by page number, or rewrite it into a new PDF");
         return Collections.unmodifiableMap(groups);
     }
 

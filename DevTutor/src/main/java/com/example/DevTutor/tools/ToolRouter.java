@@ -18,7 +18,9 @@ public final class ToolRouter {
 
     public static final Set<String> DOCUMENT_TOOLS = Set.of("createDocument", "findImage");
 
-    public static final Set<String> UPLOADED_PDF_TOOLS = Set.of("readDocument", "rewritePdf");
+    public static final Set<String> UPLOADED_PDF_TOOLS = Set.of("searchDocument");
+
+    public static final Set<String> PDF_PAGES_TOOLS = Set.of("readDocument", "rewritePdf");
 
     private static final List<Pattern> DOCUMENT_HINTS = patterns(
             "\\bpdfs?\\b",
@@ -85,7 +87,6 @@ public final class ToolRouter {
         Set<Group> groups = EnumSet.of(Group.LOCAL, Group.CONTEXT7);
         if (hasUploadedPdf) {
             groups.add(Group.UPLOADED_PDF);
-            groups.add(Group.DOCUMENTS);
         }
         int from = Math.max(0, userMessages.size() - RECENT_USER_MESSAGES);
         for (String message : userMessages.subList(from, userMessages.size())) {

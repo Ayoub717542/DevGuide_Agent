@@ -579,6 +579,9 @@ public class ChatServiceImpl implements ChatService {
         if (!groups.contains(ToolRouter.Group.IMAGE)) {
             offered.add("image");
         }
+        if (groups.contains(ToolRouter.Group.UPLOADED_PDF)) {
+            offered.add("pdf_pages");
+        }
         return offered;
     }
 
@@ -602,6 +605,7 @@ public class ChatServiceImpl implements ChatService {
             case "github" -> UntrustedToolCallback.wrap(List.of(ToolCallbacks.from(githubApiTools)));
             case "documents" -> documentTools(ToolRouter.DOCUMENT_TOOLS);
             case "image" -> imageToolCallbacks;
+            case "pdf_pages" -> documentTools(ToolRouter.PDF_PAGES_TOOLS);
             default -> UntrustedToolCallback.wrap(trelloMcpService.toolsFor(email).stream()
                     .filter(tool -> EnableTools.TRELLO_TOOLS.getOrDefault(group, Set.of())
                             .contains(tool.getToolDefinition().name()))
