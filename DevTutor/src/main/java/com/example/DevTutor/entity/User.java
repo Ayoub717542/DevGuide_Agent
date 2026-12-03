@@ -1,6 +1,7 @@
 package com.example.DevTutor.entity;
 
 import com.example.DevTutor.enums.Roles;
+import com.example.DevTutor.enums.SubscriptionStatus;
 import com.example.DevTutor.security.GitHubTokenConverter;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -11,6 +12,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -54,6 +56,8 @@ public class User implements UserDetails {
     @Convert(converter = GitHubTokenConverter.class)
     private String githubToken;
 
+    private String githubLogin;
+
     @Convert(converter = GitHubTokenConverter.class)
     @Column(columnDefinition = "TEXT")
     private String trelloAccessToken;
@@ -64,12 +68,49 @@ public class User implements UserDetails {
 
     private Instant trelloTokenExpiresAt;
 
+    @Enumerated(EnumType.STRING)
+    private SubscriptionStatus subscriptionStatus;
+
+    @Column(unique = true)
+    private String paddleSubscriptionId;
+
+    private Instant subscriptionEventAt;
+
+    private Instant cancelEffectiveAt;
+
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int messagesToday;
+
+    private LocalDate messagesDate;
+
+    private LocalDate lastPdfUploadDate;
+
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int githubMessagesToday;
+
+    private LocalDate githubMessagesDate;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist
     private void onCreate() {
         createdAt = LocalDateTime.now();
+    }
+
+
+
+
+    public boolean hasProAccess() {
+        if (role == Roles.ADMIN) {
+            return true;
+        }
+        if (cancelEffectiveAt != null && !Instant.now().isBefore(cancelEffectiveAt)) {
+            return false;
+        }
+        return subscriptionStatus == SubscriptionStatus.ACTIVE
+                || subscriptionStatus == SubscriptionStatus.TRIALING
+                || subscriptionStatus == SubscriptionStatus.PAST_DUE;
     }
 
     @Override
@@ -82,6 +123,8 @@ public class User implements UserDetails {
     public String getUsername() {
         return email;
     }
+
+
 
     @Override
     public boolean isEnabled() {

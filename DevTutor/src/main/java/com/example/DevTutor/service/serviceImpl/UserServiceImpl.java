@@ -18,6 +18,7 @@ import com.example.DevTutor.repository.LearnerPreferencesRepository;
 import com.example.DevTutor.repository.QuizResultRepository;
 import com.example.DevTutor.repository.RefreshTokenRepository;
 import com.example.DevTutor.repository.UserRepository;
+import com.example.DevTutor.security.GithubConnectCodes;
 import com.example.DevTutor.service.LearnerPreferencesService;
 import com.example.DevTutor.service.ReviewScheduler;
 import com.example.DevTutor.service.TrelloMcpService;
@@ -26,6 +27,7 @@ import com.example.DevTutor.service.serviceInterface.ConversationService;
 import com.example.DevTutor.service.serviceInterface.UserServiceInterface;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,7 @@ public class UserServiceImpl implements UserServiceInterface {
     private final TrelloOAuthService trelloOAuthService;
     private final TrelloMcpService trelloMcpService;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final GithubConnectCodes githubConnectCodes;
 
     @Override
     public List<UserResponse> getAllUsers() {
@@ -85,7 +88,13 @@ public class UserServiceImpl implements UserServiceInterface {
     public void disconnectGithub(String email) {
         User user = findUser(email);
         user.setGithubToken(null);
+        user.setGithubLogin(null);
         userRepository.save(user);
+    }
+
+    @Override
+    public ResponseCookie startGithubConnect(String email) {
+        return githubConnectCodes.create(findUser(email).getId());
     }
 
     @Override

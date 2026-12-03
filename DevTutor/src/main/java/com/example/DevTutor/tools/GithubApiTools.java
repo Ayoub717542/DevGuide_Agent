@@ -2,6 +2,7 @@ package com.example.DevTutor.tools;
 
 import com.example.DevTutor.entity.User;
 import com.example.DevTutor.repository.UserRepository;
+import com.example.DevTutor.service.UsageLimitService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,9 +38,12 @@ import java.util.regex.Pattern;
 @Component
 public class GithubApiTools {
 
+    public static final String GITHUB_ALLOWED = "githubAllowed";
+
     private static final int MAX_RESULTS = 5;
     private static final int MAX_PER_PAGE = 10;
     private static final int MAX_ANSWER_CHARS = 3_000;
+    private static final int MAX_ERROR_CHARS = 300;
     private static final String SAFE_VALUE = "[A-Za-z0-9._-]+";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^}]+}");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -52,11 +57,14 @@ public class GithubApiTools {
     private final List<Endpoint> endpoints;
     private final Map<Endpoint, Pattern> pathPatterns = new HashMap<>();
     private final UserRepository userRepository;
+    private final UsageLimitService usageLimitService;
     private final String sharedToken;
     private final RestClient github = RestClient.create();
 
-    public GithubApiTools(UserRepository userRepository, @Value("${github.token}") String sharedToken) {
+    public GithubApiTools(UserRepository userRepository, UsageLimitService usageLimitService,
+                          @Value("${github.token}") String sharedToken) {
         this.userRepository = userRepository;
+        this.usageLimitService = usageLimitService;
         this.sharedToken = sharedToken;
         try (InputStream in = new ClassPathResource("github/github-api-get.json").getInputStream()) {
             endpoints = Arrays.asList(JsonMapper.builder().build().readValue(in, Endpoint[].class));
@@ -107,10 +115,19 @@ public class GithubApiTools {
         } catch (IllegalArgumentException e) {
             return Map.of("success", false, "error", e.getMessage());
         }
-        Optional<String> userToken = userToken(toolContext);
+        Optional<User> user = currentUser(toolContext);
+        if (user.isEmpty()) {
+            return Map.of("success", false, "error", "No logged-in student.");
+        }
+        Optional<String> userToken = user.map(User::getGithubToken).filter(token -> !token.isBlank());
         if (userToken.isEmpty() && isMyAccountPath(path)) {
             return Map.of("success", false,
                     "error", "The student has not connected GitHub. Ask them to connect GitHub in Settings.");
+        }
+        if (isOwnGithubPath(path, user.get().getGithubLogin()) && !githubAllowed(toolContext, user.get().getEmail())) {
+            return Map.of("success", false,
+                    "error", "The student used all free GitHub messages for today. Tell them it resets at "
+                            + "midnight UTC, or they can upgrade to DevGuide Pro.");
         }
         try {
             String body = github.get()
@@ -128,8 +145,17 @@ public class GithubApiTools {
                     "cut", cut);
         } catch (RestClientResponseException e) {
             log.warn("GitHub API call failed: {} {}", e.getStatusCode(), uri.getPath());
-            return Map.of("success", false, "error", "GitHub answered " + e.getStatusCode().value());
+            return Map.of("success", false, "error", errorText(e.getStatusCode().value(), e.getResponseBodyAsString()));
         }
+    }
+
+    static String errorText(int status, String body) {
+        String text = "GitHub answered " + status;
+        if (body == null || body.isBlank()) {
+            return text;
+        }
+        String details = body.replaceAll("\\s+", " ").trim();
+        return text + ": " + (details.length() > MAX_ERROR_CHARS ? details.substring(0, MAX_ERROR_CHARS) : details);
     }
 
     URI checkedUri(String path, Map<String, String> params) {
@@ -194,14 +220,33 @@ public class GithubApiTools {
         return path.equals("/issues") || path.equals("/user") || path.startsWith("/user/");
     }
 
-    private Optional<String> userToken(ToolContext toolContext) {
+    static boolean isOwnGithubPath(String path, String githubLogin) {
+        if (isMyAccountPath(path)) {
+            return true;
+        }
+        return githubLogin != null
+                && path.toLowerCase(Locale.ROOT).startsWith("/repos/" + githubLogin.toLowerCase(Locale.ROOT) + "/");
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean githubAllowed(ToolContext toolContext, String email) {
+        Object saved = toolContext.getContext().get(GITHUB_ALLOWED);
+        if (!(saved instanceof AtomicReference<?>)) {
+            return usageLimitService.useOneGithubMessage(email);
+        }
+        AtomicReference<Boolean> allowed = (AtomicReference<Boolean>) saved;
+        if (allowed.get() == null) {
+            allowed.set(usageLimitService.useOneGithubMessage(email));
+        }
+        return allowed.get();
+    }
+
+    private Optional<User> currentUser(ToolContext toolContext) {
         Object email = toolContext == null ? null : toolContext.getContext().get("userEmail");
         if (email == null) {
             return Optional.empty();
         }
-        return userRepository.findByEmail(email.toString())
-                .map(User::getGithubToken)
-                .filter(token -> !token.isBlank());
+        return userRepository.findByEmail(email.toString());
     }
 
     private static int perPage(String value) {

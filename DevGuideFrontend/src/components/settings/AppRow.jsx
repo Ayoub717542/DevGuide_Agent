@@ -1,6 +1,7 @@
+import { ProBadge } from "../ui/user-avatar";
 import { Status } from "./Block";
 
-export default function AppRow({ logo, name, connected, text, children }) {
+export default function AppRow({ logo, name, connected, locked, text, children }) {
   return (
     <div className="flex items-center gap-4 px-5 py-4 [&+&]:border-t">
       <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-card">
@@ -9,7 +10,13 @@ export default function AppRow({ logo, name, connected, text, children }) {
       <div className="min-w-0">
         <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium whitespace-nowrap lg:text-base">
           {name}
-          {connected ? <Status tone="success">Connected</Status> : <Status tone="muted">Not connected</Status>}
+          {locked ? (
+            <ProBadge />
+          ) : connected ? (
+            <Status tone="success">Connected</Status>
+          ) : (
+            <Status tone="muted">Not connected</Status>
+          )}
         </h3>
         <p className="mt-0.5 text-[0.8125rem] lg:text-sm text-muted-foreground">{text}</p>
       </div>

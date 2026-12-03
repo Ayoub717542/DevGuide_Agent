@@ -31,6 +31,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,8 @@ class OAuth2LoginSuccessHandlerTest {
     private EmailVerificationService emailVerificationService;
     @Mock
     private RefreshTokenService refreshTokenService;
+    @Mock
+    private GithubConnectCodes githubConnectCodes;
 
     @InjectMocks
     private OAuth2LoginSuccessHandler handler;
@@ -60,9 +63,9 @@ class OAuth2LoginSuccessHandlerTest {
     void setUp() {
         ReflectionTestUtils.setField(handler, "redirectUrl", REDIRECT);
         OAuth2AuthorizedClient client = mock(OAuth2AuthorizedClient.class);
-        when(client.getAccessToken()).thenReturn(new OAuth2AccessToken(
+        lenient().when(client.getAccessToken()).thenReturn(new OAuth2AccessToken(
                 OAuth2AccessToken.TokenType.BEARER, "google-token", Instant.now(), Instant.now().plusSeconds(60)));
-        when(authorizedClientService.loadAuthorizedClient("google", "123")).thenReturn(client);
+        lenient().when(authorizedClientService.loadAuthorizedClient("google", "123")).thenReturn(client);
     }
 
     private static OAuth2AuthenticationToken googleLogin(boolean emailVerified) {
@@ -111,5 +114,52 @@ class OAuth2LoginSuccessHandlerTest {
         assertEquals(REDIRECT, response.getRedirectedUrl());
         assertEquals("refresh_token=refresh", response.getHeader(HttpHeaders.SET_COOKIE));
         verify(userRepository).save(argThat(User::isEmailVerified));
+    }
+
+    private OAuth2AuthenticationToken githubLogin() {
+        OAuth2AuthorizedClient client = mock(OAuth2AuthorizedClient.class);
+        when(client.getAccessToken()).thenReturn(new OAuth2AccessToken(
+                OAuth2AccessToken.TokenType.BEARER, "github-token", Instant.now(), Instant.now().plusSeconds(60)));
+        when(authorizedClientService.loadAuthorizedClient("github", "ali-dev")).thenReturn(client);
+        DefaultOAuth2User profile = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("OAUTH2_USER")),
+                Map.of("login", "ali-dev", "email", "ali@work.com"),
+                "login");
+        return new OAuth2AuthenticationToken(profile, profile.getAuthorities(), "github");
+    }
+
+    @Test
+    void connectLinksGithubToCodeOwnerEvenWithOtherEmail() throws Exception {
+        User current = new User();
+        current.setEmail(EMAIL);
+        when(githubConnectCodes.present(any())).thenReturn(true);
+        when(githubConnectCodes.consume(any())).thenReturn(Optional.of(5L));
+        when(githubConnectCodes.clearCookie()).thenReturn(ResponseCookie.from("github_connect", "").build());
+        when(userRepository.findById(5L)).thenReturn(Optional.of(current));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, githubLogin());
+
+        assertEquals(REDIRECT, response.getRedirectedUrl());
+        assertEquals("github-token", current.getGithubToken());
+        assertEquals("ali-dev", current.getGithubLogin());
+        assertEquals("github_connect=", response.getHeader(HttpHeaders.SET_COOKIE));
+        verify(userRepository).save(current);
+        verify(userRepository, never()).findByEmail(any());
+        verify(refreshTokenService, never()).create(any());
+    }
+
+    @Test
+    void expiredConnectCodeSavesNothing() throws Exception {
+        when(githubConnectCodes.present(any())).thenReturn(true);
+        when(githubConnectCodes.consume(any())).thenReturn(Optional.empty());
+        when(githubConnectCodes.clearCookie()).thenReturn(ResponseCookie.from("github_connect", "").build());
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, githubLogin());
+
+        assertEquals(REDIRECT + "#error=connect_expired", response.getRedirectedUrl());
+        verify(userRepository, never()).save(any());
+        verify(refreshTokenService, never()).create(any());
     }
 }

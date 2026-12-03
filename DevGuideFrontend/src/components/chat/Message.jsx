@@ -1,3 +1,4 @@
+import { ThinkingOrb } from "thinking-orbs";
 import { DownloadChips, SourceChips } from "./FileChips";
 import FileLabel from "./FileLabel";
 import Markdown from "./Markdown";
@@ -31,11 +32,7 @@ export default function Message({ message, pdfs }) {
 function Thinking() {
   return (
     <div className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
-      <span className="flex gap-0.75">
-        <i className="size-1.25 animate-pulse rounded-full bg-muted-foreground" />
-        <i className="size-1.25 animate-pulse rounded-full bg-muted-foreground [animation-delay:150ms]" />
-        <i className="size-1.25 animate-pulse rounded-full bg-muted-foreground [animation-delay:300ms]" />
-      </span>
+      <ThinkingOrb state="working" size={20} aria-hidden="true" />
       Thinking
     </div>
   );

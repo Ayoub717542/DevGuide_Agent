@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClient;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -32,6 +33,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationService emailVerificationService;
     private final RefreshTokenService refreshTokenService;
+    private final GithubConnectCodes githubConnectCodes;
 
     @Value("${app.oauth2.redirect-url:http://localhost:5173/oauth/callback}")
     private String redirectUrl;
@@ -47,6 +49,11 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                 .loadAuthorizedClient(provider, oauth.getName())
                 .getAccessToken()
                 .getTokenValue();
+
+        if ("github".equals(provider) && githubConnectCodes.present(request)) {
+            connectGithub(request, response, profile, accessToken);
+            return;
+        }
 
         String email = switch (provider) {
             case "google" -> Boolean.TRUE.equals(profile.getAttribute("email_verified"))
@@ -76,11 +83,27 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
         if ("github".equals(provider)) {
             user.setGithubToken(accessToken);
+            user.setGithubLogin(profile.getAttribute("login"));
         }
         userRepository.save(user);
 
         String refreshToken = refreshTokenService.create(user);
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenService.cookie(refreshToken).toString());
+        response.sendRedirect(redirectUrl);
+    }
+
+    private void connectGithub(HttpServletRequest request, HttpServletResponse response,
+                               OAuth2User profile, String accessToken) throws IOException {
+        Optional<User> user = githubConnectCodes.consume(request).flatMap(userRepository::findById);
+        response.addHeader(HttpHeaders.SET_COOKIE, githubConnectCodes.clearCookie().toString());
+        if (user.isEmpty()) {
+            response.sendRedirect(redirectUrl + "#error=connect_expired");
+            return;
+        }
+        User current = user.get();
+        current.setGithubToken(accessToken);
+        current.setGithubLogin(profile.getAttribute("login"));
+        userRepository.save(current);
         response.sendRedirect(redirectUrl);
     }
 

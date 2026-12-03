@@ -14,6 +14,7 @@ export default function OAuthCallback() {
     const messages = {
       verify_email_first: "Please verify your email first. We sent you a verification link. Click it, then log in again.",
       no_email: "Your account has no verified email. Verify an email with your provider, then try again.",
+      connect_expired: "The connection took too long. Click Connect again.",
     };
     const error = messages[params.get("error")] || "Social login failed. Try again.";
     sessionStorage.removeItem("connectingGithub");

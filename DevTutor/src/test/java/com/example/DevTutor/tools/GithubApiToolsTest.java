@@ -1,19 +1,31 @@
 package com.example.DevTutor.tools;
 
+import com.example.DevTutor.entity.User;
+import com.example.DevTutor.repository.UserRepository;
+import com.example.DevTutor.service.UsageLimitService;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
 
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class GithubApiToolsTest {
 
-    private final GithubApiTools tools = new GithubApiTools(null, "shared-token");
+    private final GithubApiTools tools = new GithubApiTools(null, null, "shared-token");
+    private final UsageLimitService usageLimitService = mock(UsageLimitService.class);
 
     @Test
     void findsMyIssuesEndpoint() {
@@ -39,6 +51,32 @@ class GithubApiToolsTest {
     }
 
     @Test
+    void acceptsRepositorySearch() {
+        URI uri = tools.checkedUri("/search/repositories",
+                Map.of("q", "stars:>100000", "sort", "stars", "per_page", "50"));
+
+        assertEquals("/search/repositories", uri.getPath());
+        assertTrue(uri.getQuery().contains("sort=stars"));
+        assertTrue(uri.getQuery().contains("per_page=10"));
+    }
+
+    @Test
+    void errorTellsTheAiWhatGithubDidNotLike() {
+        String body = """
+                {"message":"Validation Failed",
+                 "errors":[{"resource":"Search","field":"q","code":"missing"}]}
+                """;
+
+        String error = GithubApiTools.errorText(422, body);
+
+        assertTrue(error.startsWith("GitHub answered 422: "));
+        assertTrue(error.contains("\"field\":\"q\""));
+        assertFalse(error.contains("\n"));
+        assertEquals("GitHub answered 404", GithubApiTools.errorText(404, ""));
+        assertTrue(GithubApiTools.errorText(500, "x".repeat(1000)).length() < 350);
+    }
+
+    @Test
     void refusesDotDotPath() {
         assertThrows(IllegalArgumentException.class, () -> tools.checkedUri("/repos/../secrets", null));
     }
@@ -54,11 +92,60 @@ class GithubApiToolsTest {
     }
 
     @Test
-    void refusesMyIssuesWithoutOwnGithubToken() {
-        Map<String, Object> result = tools.callGithubApi("/issues", null, null);
+    void refusesFreeUserAtGithubLimit() {
+        when(usageLimitService.useOneGithubMessage(EMAIL)).thenReturn(false);
+
+        Map<String, Object> result = toolsFor().callGithubApi("/repos/octocat/hello/issues", null, context());
+
+        assertEquals(false, result.get("success"));
+        assertTrue(result.get("error").toString().contains("free GitHub messages"));
+    }
+
+    @Test
+    void countsGithubOncePerMessage() {
+        when(usageLimitService.useOneGithubMessage(EMAIL)).thenReturn(false);
+        GithubApiTools githubTools = toolsFor();
+        ToolContext sameMessage = context();
+
+        githubTools.callGithubApi("/repos/octocat/hello/issues", null, sameMessage);
+        githubTools.callGithubApi("/repos/octocat/hello/issues", null, sameMessage);
+
+        verify(usageLimitService, times(1)).useOneGithubMessage(EMAIL);
+    }
+
+    @Test
+    void refusesMyIssuesWithoutOwnGithubTokenAndDoesNotCount() {
+        Map<String, Object> result = toolsFor().callGithubApi("/issues", null, context());
 
         assertEquals(false, result.get("success"));
         assertTrue(result.get("error").toString().contains("connect GitHub"));
+        verify(usageLimitService, never()).useOneGithubMessage(EMAIL);
+    }
+
+    private static final String EMAIL = "student@test.com";
+
+    private GithubApiTools toolsFor() {
+        User user = new User();
+        user.setEmail(EMAIL);
+        user.setGithubLogin("octocat");
+        UserRepository userRepository = mock(UserRepository.class);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        return new GithubApiTools(userRepository, usageLimitService, "shared-token");
+    }
+
+    private static ToolContext context() {
+        return new ToolContext(Map.of("userEmail", EMAIL, GithubApiTools.GITHUB_ALLOWED, new AtomicReference<Boolean>()));
+    }
+
+    @Test
+    void onlyOwnGithubPathsCount() {
+        assertTrue(GithubApiTools.isOwnGithubPath("/repos/Octocat/hello/issues", "octocat"));
+        assertTrue(GithubApiTools.isOwnGithubPath("/user/repos", "octocat"));
+        assertTrue(GithubApiTools.isOwnGithubPath("/issues", null));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/facebook/react/issues", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/octocat-fan/hello/issues", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/search/repositories", "octocat"));
+        assertFalse(GithubApiTools.isOwnGithubPath("/repos/octocat/hello/issues", null));
     }
 
     @Test

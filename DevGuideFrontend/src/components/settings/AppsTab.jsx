@@ -1,18 +1,34 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { BorderBeam } from "border-beam";
 import { toast } from "sonner";
 import { API_URL } from "../../api/axiosApi";
 import { getMe } from "../../api/Client";
 import { disconnectTrello, finishConnect, getConnectUrl } from "../../api/trello";
-import { disconnectGithub } from "../../api/user";
+import { disconnectGithub, startGithubConnect } from "../../api/user";
 import { useAuth } from "../../context/AuthContext";
-import { Button, buttonVariants } from "../ui/button";
+import UpgradeDialog from "../chat/UpgradeDialog";
+import { Button } from "../ui/button";
 import AppRow from "./AppRow";
 
 const trelloReturn = () => new URLSearchParams(window.location.hash.slice(1));
 
+function githubText(user) {
+  if (!user.pro) return "Free: 2 messages a day about your own repos. Public repos are unlimited.";
+  if (user.githubConnected) return "Your tutor can read your repositories when you ask";
+  return "Connect your GitHub account. It can use a different email than this account.";
+}
+
+function trelloText(user) {
+  if (!user.pro && user.trelloConnected) return "Connected. Works again with Pro.";
+  if (!user.pro) return "Your tutor creates cards and checklists when you ask";
+  if (user.trelloConnected) return "Your tutor can create cards and checklists when you ask";
+  return "You need a Trello workspace. New to Trello? Create one at trello.com first.";
+}
+
 export default function AppsTab() {
   const { user, setUser } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [upgrade, setUpgrade] = useState(null);
   const finishedRef = useRef(false);
 
   const refreshUser = async () => setUser(await getMe());
@@ -53,6 +69,18 @@ export default function AppsTab() {
     }
   };
 
+  const connectGithub = async () => {
+    setBusy(true);
+    try {
+      await startGithubConnect();
+      sessionStorage.setItem("connectingGithub", "1");
+      window.location.href = `${API_URL}/oauth2/authorization/github`;
+    } catch {
+      toast.error("Could not open GitHub", { description: "Try again" });
+      setBusy(false);
+    }
+  };
+
   const disconnect = async (action, name) => {
     setBusy(true);
     const request = action().then(refreshUser);
@@ -82,24 +110,16 @@ export default function AppsTab() {
           logo="/github.svg"
           name="GitHub"
           connected={user.githubConnected}
-          text={
-            user.githubConnected
-              ? "Your tutor can read your repositories when you ask"
-              : "Log in with GitHub to connect. It must use the same email as this account."
-          }
+          text={githubText(user)}
         >
           {user.githubConnected ? (
             <Button variant="outline" disabled={busy} onClick={() => disconnect(disconnectGithub, "GitHub")}>
               Disconnect
             </Button>
           ) : (
-            <a
-              href={`${API_URL}/oauth2/authorization/github`}
-              onClick={() => sessionStorage.setItem("connectingGithub", "1")}
-              className={buttonVariants({ variant: "outline" })}
-            >
+            <Button variant="outline" disabled={busy} onClick={connectGithub}>
               Connect
-            </a>
+            </Button>
           )}
         </AppRow>
 
@@ -107,16 +127,19 @@ export default function AppsTab() {
           logo="/trello.svg"
           name="Trello"
           connected={user.trelloConnected}
-          text={
-            user.trelloConnected
-              ? "Your tutor can create cards and checklists when you ask"
-              : "You need a Trello workspace. New to Trello? Create one at trello.com first."
-          }
+          locked={!user.pro}
+          text={trelloText(user)}
         >
           {user.trelloConnected ? (
             <Button variant="outline" disabled={busy} onClick={() => disconnect(disconnectTrello, "Trello")}>
               Disconnect
             </Button>
+          ) : !user.pro ? (
+            <BorderBeam size="sm" colorVariant="ocean" theme="dark">
+              <Button variant="outline" onClick={() => setUpgrade("pro")}>
+                Get Pro
+              </Button>
+            </BorderBeam>
           ) : (
             <Button variant="outline" disabled={busy} onClick={connectTrello}>
               Connect
@@ -128,6 +151,8 @@ export default function AppsTab() {
       <p className="mt-4 rounded-xl border bg-secondary px-4 py-3 text-[0.8125rem] lg:text-sm text-muted-foreground">
         Your tutor never changes your Trello board on its own. Each change waits in the chat until you approve it.
       </p>
+
+      <UpgradeDialog reason={upgrade} onClose={() => setUpgrade(null)} />
     </div>
   );
 }

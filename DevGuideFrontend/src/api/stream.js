@@ -32,7 +32,7 @@ export async function streamReply(question, handlers, signal) {
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    handlers.onError(error?.message || "Something went wrong. Please try again.");
+    handlers.onError(error?.message || "Something went wrong. Please try again.", response.status);
     return;
   }
 

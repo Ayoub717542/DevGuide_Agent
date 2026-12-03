@@ -1,6 +1,8 @@
 package com.example.DevTutor.dto.user;
 import com.example.DevTutor.enums.Roles;
+import com.example.DevTutor.enums.SubscriptionStatus;
 import lombok.*;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Getter
@@ -17,4 +19,7 @@ public class UserResponse {
     private boolean githubConnected;
     private boolean trelloConnected;
     private boolean emailVerified;
+    private boolean pro;
+    private SubscriptionStatus subscriptionStatus;
+    private Instant cancelEffectiveAt;
 }

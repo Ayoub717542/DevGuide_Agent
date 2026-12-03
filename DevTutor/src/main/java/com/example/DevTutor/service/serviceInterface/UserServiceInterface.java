@@ -9,6 +9,7 @@ import com.example.DevTutor.dto.user.PreferencesResponse;
 import com.example.DevTutor.dto.user.UpdateNameRequest;
 import com.example.DevTutor.dto.user.UpdateUserRequest;
 import com.example.DevTutor.dto.user.UserResponse;
+import org.springframework.http.ResponseCookie;
 
 import java.util.List;
 
@@ -23,6 +24,8 @@ public interface UserServiceInterface {
     void changePassword(String email, ChangePasswordRequest request);
 
     void disconnectGithub(String email);
+
+    ResponseCookie startGithubConnect(String email);
 
     void deleteMyAccount(String email);
 

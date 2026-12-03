@@ -99,7 +99,7 @@ public class TrelloOAuthService {
         }
 
         User user = userRepository.findByEmail(login.email()).orElse(null);
-        if (user == null) {
+        if (user == null || !user.hasProAccess()) {
             return false;
         }
         saveTokens(user, tokens);
@@ -108,7 +108,7 @@ public class TrelloOAuthService {
 
     public synchronized Optional<String> validAccessToken(String email) {
         User user = userRepository.findByEmail(email).orElse(null);
-        if (user == null || user.getTrelloAccessToken() == null) {
+        if (user == null || !user.hasProAccess() || user.getTrelloAccessToken() == null) {
             return Optional.empty();
         }
         Instant expiresAt = user.getTrelloTokenExpiresAt();

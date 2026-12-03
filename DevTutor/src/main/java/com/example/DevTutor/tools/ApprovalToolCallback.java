@@ -5,13 +5,15 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
-import org.springframework.ai.util.json.JsonParser;
+import org.springframework.ai.util.JsonHelper;
 
 import java.util.Map;
 import java.util.UUID;
 
 public record ApprovalToolCallback(ToolCallback tool, String email, Map<String, PendingAction> pending)
         implements ToolCallback {
+
+    private static final JsonHelper JSON = new JsonHelper();
 
     @Override
     public ToolDefinition getToolDefinition() {
@@ -27,7 +29,7 @@ public record ApprovalToolCallback(ToolCallback tool, String email, Map<String, 
     public String call(String input) {
         String id = UUID.randomUUID().toString();
         pending.put(id, new PendingAction(id, email, tool.getToolDefinition().name(), input, tool));
-        return JsonParser.toJson(Map.of(
+        return JSON.toJson(Map.of(
                 "status", "NOT_DONE_WAITING_FOR_APPROVAL",
                 "approvalId", id,
                 "message", "This Trello action was NOT done. Tell the student exactly what you want to do "

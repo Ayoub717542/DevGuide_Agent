@@ -22,9 +22,14 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import com.example.DevTutor.dto.quiz.ReviewResponse;
 import com.example.DevTutor.service.ReviewScheduler;
 import com.example.DevTutor.service.TrelloMcpService;
+import com.example.DevTutor.tools.EnableTools;
+import com.example.DevTutor.tools.ToolGroupAdvisor;
 import com.example.DevTutor.tools.ToolRouter;
 import com.example.DevTutor.tools.UntrustedToolCallback;
 import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import com.example.DevTutor.repository.QuizResultRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.example.DevTutor.service.serviceInterface.ChatService;
@@ -43,6 +48,7 @@ import org.springframework.ai.chat.memory.repository.jdbc.JdbcChatMemoryReposito
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
@@ -71,12 +77,14 @@ import java.util.List;
 
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import lombok.extern.slf4j.Slf4j;
 import com.example.DevTutor.repository.LearnerPreferencesRepository;
 import com.example.DevTutor.service.LearnerPreferencesService;
+import com.example.DevTutor.service.UsageLimitService;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import tools.jackson.databind.json.JsonMapper;
@@ -120,9 +128,11 @@ public class ChatServiceImpl implements ChatService {
             """;
 
     private final ChatClient chatClient;
+    private final ChatClient proChatClient;
     private final ChatClient summaryClient;
     private final QuestionAnswerAdvisor questionAnswerAdvisor;
     private final UploadedDocumentRepository uploadedDocumentRepository;
+    private final UsageLimitService usageLimitService;
     private final ConversationCheckpointRepository checkpointRepository;
     private final LearnerPreferencesRepository learnerPreferencesRepository;
     private final LearnerPreferencesService learnerPreferencesService;
@@ -140,6 +150,10 @@ public class ChatServiceImpl implements ChatService {
     private final GithubApiTools githubApiTools;
     private final JdbcChatMemoryRepository chatMemoryRepository;
     private final String guide;
+    private final String githubGuide;
+    private final String trelloGuide;
+    private final List<ToolCallback> documentToolCallbacks;
+    private final List<ToolCallback> imageToolCallbacks;
 
     private static final String HINT_MODE = """
 
@@ -156,20 +170,20 @@ public class ChatServiceImpl implements ChatService {
             Any language or framework is fine, not only Java.
             """;
 
-    private static final String GITHUB_NOT_ATTACHED = """
+    private static final String FREE_PLAN_NOTE = """
 
 
-            GitHub tools are not attached to this message. This does not mean GitHub is unavailable.
-            If the student needs GitHub data, do not guess and never claim you checked GitHub.
-            Ask them to mention GitHub or the owner/repo name in their message.
+            Trello is a DevGuide Pro feature. If the student asks for it,
+            say they need DevGuide Pro. Do not pretend to read Trello.
             """;
 
-    private static final String TRELLO_NOT_ATTACHED = """
+    private static final String TOOL_GROUPS_NOTE = """
 
 
-            Trello tools are not attached to this message. This does not mean Trello is disconnected.
-            If the student needs Trello, do not guess and never claim a Trello action happened.
-            Ask them to mention Trello in their message.
+            Some tool groups are not attached to this message; the enableTools tool lists them.
+            If the student needs one, in any language, call enableTools first, then use the new tools.
+            Never claim you checked GitHub or Trello, or that a file, picture or Trello change was made,
+            without a successful tool result.
             """;
 
     public ChatServiceImpl(
@@ -180,6 +194,8 @@ public class ChatServiceImpl implements ChatService {
             ImageTools imageTools,
             GithubApiTools githubApiTools,
             ChatClient.Builder builder,
+            @Qualifier("paidChatModel") ChatModel paidChatModel,
+            ToolCallingManager toolCallingManager,
             ChatMemory chatMemory,
             VectorStore vectorStore,
             ConversationRepository conversationRepository,
@@ -196,10 +212,12 @@ public class ChatServiceImpl implements ChatService {
             JsonMapper jsonMapper,
             UploadedDocumentRepository uploadedDocumentRepository,
             JdbcChatMemoryRepository chatMemoryRepository,
+            UsageLimitService usageLimitService,
             @Value("${app.rag.similarity-threshold}") double similarityThreshold
     ) throws IOException {
 
         this.uploadedDocumentRepository = uploadedDocumentRepository;
+        this.usageLimitService = usageLimitService;
         this.chatMemoryRepository = chatMemoryRepository;
         this.checkpointRepository = checkpointRepository;
         this.learnerPreferencesRepository = learnerPreferencesRepository;
@@ -214,12 +232,18 @@ public class ChatServiceImpl implements ChatService {
         this.trelloMcpService = trelloMcpService;
         this.mcpTools = mcpTools;
         this.githubApiTools = githubApiTools;
+        this.documentToolCallbacks = List.of(ToolCallbacks.from(documentTools));
+        this.imageToolCallbacks = List.of(ToolCallbacks.from(imageTools));
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.messageMapper = messageMapper;
         this.cloudinary = cloudinary;
 
         this.guide = new ClassPathResource("devtutor-guide.txt")
+                .getContentAsString(StandardCharsets.UTF_8);
+        this.githubGuide = new ClassPathResource("guide-github.txt")
+                .getContentAsString(StandardCharsets.UTF_8);
+        this.trelloGuide = new ClassPathResource("guide-trello.txt")
                 .getContentAsString(StandardCharsets.UTF_8);
 
         this.questionAnswerAdvisor = QuestionAnswerAdvisor.builder(vectorStore)
@@ -247,24 +271,28 @@ public class ChatServiceImpl implements ChatService {
                                 .order(Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER + 50)
                                 .build();
 
-        this.chatClient = builder
+        Function<ChatClient.Builder, ChatClient> tutor = tutorBuilder -> tutorBuilder
                 .defaultSystem(guide)
-                .defaultTools(documentTools, codeRunnerTools, learnerNoteTools, imageTools)
-                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+                .defaultTools(codeRunnerTools, learnerNoteTools)
+                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build(),
+                        new ToolGroupAdvisor(toolCallingManager))
                 .build();
+        this.chatClient = tutor.apply(builder);
+        this.proChatClient = tutor.apply(ChatClient.builder(paidChatModel));
     }
 
     @Override
     public MessageResponse reply(MessageRequest request, MultipartFile file) {
+        boolean pro = usageLimitService.useOneMessage(currentUserEmail());
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = ToolRouter.select(userMessages(conversation.getId()));
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
 
         long aiStart = System.nanoTime();
         ChatClientResponse aiResponse;
         try {
-            aiResponse = buildPrompt(request, conversation, media, toolGroups)
+            aiResponse = buildPrompt(request, conversation, media, toolGroups, pro, new AtomicReference<>())
                 .call()
                 .chatClientResponse();
         } catch (RuntimeException e) {
@@ -295,19 +323,21 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public Flux<ServerSentEvent<Object>> replyStream(MessageRequest request, MultipartFile file) {
         String email = currentUserEmail();
+        boolean pro = usageLimitService.useOneMessage(email);
         Media media = toMedia(file);
         Message userMessage = saveQuestion(request, file, media);
         Conversation conversation = userMessage.getConversation();
-        Set<ToolRouter.Group> toolGroups = ToolRouter.select(userMessages(conversation.getId()));
+        Set<ToolRouter.Group> toolGroups = selectTools(conversation.getId());
         StringBuilder answer = new StringBuilder();
         AtomicReference<ChatClientResponse> lastChunk = new AtomicReference<>();
         AtomicReference<Object> retrieved = new AtomicReference<>();
         AtomicBoolean answered = new AtomicBoolean();
+        AtomicReference<Boolean> githubAllowed = new AtomicReference<>();
         long aiStart = System.nanoTime();
 
         Flux<ServerSentEvent<Object>> deltas;
         try {
-            deltas = buildPrompt(request, conversation, media, toolGroups)
+            deltas = buildPrompt(request, conversation, media, toolGroups, pro, githubAllowed)
                     .stream()
                     .chatClientResponse()
                     .doOnNext(chunk -> {
@@ -338,6 +368,7 @@ public class ChatServiceImpl implements ChatService {
             Message savedAnswer = saveAnswer(conversation, answer.toString(), email);
             answered.set(true);
             MessageResponse response = toReplyResponse(savedAnswer, userMessage, toSources(retrieved.get()));
+            response.setGithubLimitReached(Boolean.FALSE.equals(githubAllowed.get()));
             return ServerSentEvent.<Object>builder(response).event("done").build();
         });
 
@@ -430,19 +461,33 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private ChatClient.ChatClientRequestSpec buildPrompt(
-            MessageRequest request, Conversation conversation, Media media, Set<ToolRouter.Group> toolGroups) {
+            MessageRequest request, Conversation conversation, Media media, Set<ToolRouter.Group> toolGroups,
+            boolean pro, AtomicReference<Boolean> githubAllowed) {
         boolean firstMessage = messageRepository.countByConversationId(conversation.getId()) == 1;
-        List<Advisor> requestAdvisors = uploadedDocumentRepository.existsByConversationId(conversation.getId())
+        List<Advisor> requestAdvisors = toolGroups.contains(ToolRouter.Group.UPLOADED_PDF)
                 ? List.of(questionAnswerAdvisor)
                 : List.of();
-        return chatClient.prompt()
+        String email = currentUserEmail();
+        Map<String, Supplier<String>> offeredRules = new LinkedHashMap<>();
+        Map<String, Supplier<List<ToolCallback>>> offeredTools = new LinkedHashMap<>();
+        Supplier<String> trelloRules = () -> trelloGuide + trelloBoards(email);
+        for (String group : offeredGroups(toolGroups, pro)) {
+            offeredRules.put(group, groupRules(group, trelloRules));
+            offeredTools.put(group, () -> groupTools(group, email));
+        }
+        List<ToolCallback> tools = allTools(toolGroups);
+        if (!offeredRules.isEmpty()) {
+            tools.add(EnableTools.create(offeredRules));
+        }
+        return (pro ? proChatClient : chatClient).prompt()
                 .system(guide + quizScores() + learnerNotes() + checkpoint(conversation.getId())
                         + preferences()
                         + (firstMessage ? dueReviews(request.getContent()) : "")
                         + (request.isHintMode() ? HINT_MODE : "")
                         + (request.isDevMode() ? DEV_MODE : "")
-                        + (toolGroups.contains(ToolRouter.Group.GITHUB) ? "" : GITHUB_NOT_ATTACHED)
-                        + (toolGroups.contains(ToolRouter.Group.TRELLO) ? "" : TRELLO_NOT_ATTACHED))
+                        + (toolGroups.contains(ToolRouter.Group.GITHUB) ? githubGuide : "")
+                        + (offeredRules.isEmpty() ? "" : TOOL_GROUPS_NOTE)
+                        + (pro ? "" : FREE_PLAN_NOTE))
                 .user(u -> {
                     u.text(request.getContent());
                     if (media != null) {
@@ -459,11 +504,13 @@ public class ChatServiceImpl implements ChatService {
                                 QuestionAnswerAdvisor.FILTER_EXPRESSION,
                                 "conversationId == '" + conversation.getId() + "'"
                         )
+                        .param(ToolGroupAdvisor.GROUP_TOOLS, offeredTools)
                 )
-                .tools(UntrustedToolCallback.wrap(routedTools(toolGroups)))
+                .tools(tools)
                 .toolContext(Map.of(
                         "conversationId", conversation.getId(),
-                        "userEmail", currentUserEmail()));
+                        "userEmail", email,
+                        GithubApiTools.GITHUB_ALLOWED, githubAllowed));
     }
 
     private void removeUnansweredQuestion(Long conversationId, Message userMessage) {
@@ -487,6 +534,81 @@ public class ChatServiceImpl implements ChatService {
                 .toList();
     }
 
+    private Set<ToolRouter.Group> selectTools(Long conversationId) {
+        return ToolRouter.select(userMessages(conversationId),
+                uploadedDocumentRepository.existsByConversationId(conversationId));
+    }
+
+    private List<ToolCallback> allTools(Set<ToolRouter.Group> groups) {
+        List<ToolCallback> tools = new ArrayList<>(UntrustedToolCallback.wrap(routedTools(groups)));
+        tools.addAll(localTools(groups));
+        return tools;
+    }
+
+    private List<ToolCallback> localTools(Set<ToolRouter.Group> groups) {
+        List<ToolCallback> tools = new ArrayList<>();
+        if (groups.contains(ToolRouter.Group.DOCUMENTS)) {
+            tools.addAll(documentTools(ToolRouter.DOCUMENT_TOOLS));
+        }
+        if (groups.contains(ToolRouter.Group.UPLOADED_PDF)) {
+            tools.addAll(documentTools(ToolRouter.UPLOADED_PDF_TOOLS));
+        }
+        if (groups.contains(ToolRouter.Group.IMAGE)) {
+            tools.addAll(imageToolCallbacks);
+        }
+        return tools;
+    }
+
+    private List<ToolCallback> documentTools(Set<String> names) {
+        return documentToolCallbacks.stream()
+                .filter(tool -> names.contains(tool.getToolDefinition().name()))
+                .toList();
+    }
+
+    static List<String> offeredGroups(Set<ToolRouter.Group> groups, boolean pro) {
+        List<String> offered = new ArrayList<>();
+        if (!groups.contains(ToolRouter.Group.GITHUB)) {
+            offered.add("github");
+        }
+        if (pro) {
+            offered.addAll(EnableTools.TRELLO_TOOLS.keySet());
+        }
+        if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
+            offered.add("documents");
+        }
+        if (!groups.contains(ToolRouter.Group.IMAGE)) {
+            offered.add("image");
+        }
+        return offered;
+    }
+
+    private Supplier<String> groupRules(String group, Supplier<String> trelloRules) {
+        if (group.equals("github")) {
+            return () -> githubGuide;
+        }
+        return EnableTools.TRELLO_TOOLS.containsKey(group) ? trelloRules : () -> "";
+    }
+
+    private String trelloBoards(String email) {
+        String boards = trelloMcpService.boardSummary(email);
+        return boards.isEmpty()
+                ? "\nThe boards summary could not be loaded; turn on trello_boards to read boards."
+                : "\nThe student's Trello boards and lists with their ids:\n"
+                + UntrustedToolCallback.box(boards);
+    }
+
+    private List<ToolCallback> groupTools(String group, String email) {
+        return switch (group) {
+            case "github" -> UntrustedToolCallback.wrap(List.of(ToolCallbacks.from(githubApiTools)));
+            case "documents" -> documentTools(ToolRouter.DOCUMENT_TOOLS);
+            case "image" -> imageToolCallbacks;
+            default -> UntrustedToolCallback.wrap(trelloMcpService.toolsFor(email).stream()
+                    .filter(tool -> EnableTools.TRELLO_TOOLS.getOrDefault(group, Set.of())
+                            .contains(tool.getToolDefinition().name()))
+                    .toList());
+        };
+    }
+
     private List<ToolCallback> routedTools(Set<ToolRouter.Group> groups) {
         List<ToolCallback> tools = new ArrayList<>();
         if (!groups.contains(ToolRouter.Group.GITHUB)) {
@@ -503,9 +625,6 @@ public class ChatServiceImpl implements ChatService {
         }
         if (groups.contains(ToolRouter.Group.GITHUB)) {
             tools.addAll(List.of(ToolCallbacks.from(githubApiTools)));
-        }
-        if (groups.contains(ToolRouter.Group.TRELLO)) {
-            tools.addAll(trelloMcpService.toolsFor(currentUserEmail()));
         }
         return tools;
     }

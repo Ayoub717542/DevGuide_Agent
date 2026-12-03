@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -25,6 +26,7 @@ import reactor.core.publisher.Flux;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static com.example.DevTutor.util.Exceptions.findCause;
@@ -44,13 +46,14 @@ public class FallbackChatConfig {
         return new ChatModel() {
             @Override
             public ChatResponse call(Prompt prompt) {
+                long start = System.nanoTime();
                 ChatOptions options = prompt.getOptions() != null ? prompt.getOptions() : gemini.getOptions();
                 if (toolCallFromAnotherModel(prompt)) {
                     log.info("Answer started on Groq, continuing on Groq");
-                    return groq.call(groqPrompt(prompt, options, groq.getOptions().getModel()));
+                    return logRound(groq.call(groqPrompt(prompt, options, groq.getOptions().getModel())), start);
                 }
                 try {
-                    return gemini.call(prompt);
+                    return logRound(gemini.call(prompt), start);
                 } catch (RuntimeException e) {
                     if (!isRecoverable(e)) {
                         throw e;
@@ -58,7 +61,7 @@ public class FallbackChatConfig {
                     String groqModel = groq.getOptions().getModel();
                     log.warn("Main model failed ({}), using Groq {}",
                             NestedExceptionUtils.getMostSpecificCause(e).toString(), groqModel);
-                    return groq.call(groqPrompt(prompt, options, groqModel));
+                    return logRound(groq.call(groqPrompt(prompt, options, groqModel)), start);
                 }
             }
 
@@ -67,10 +70,10 @@ public class FallbackChatConfig {
                 ChatOptions options = prompt.getOptions() != null ? prompt.getOptions() : gemini.getOptions();
                 if (toolCallFromAnotherModel(prompt)) {
                     log.info("Answer started on Groq, continuing on Groq");
-                    return groq.stream(groqPrompt(prompt, options, groq.getOptions().getModel()));
+                    return logRound(groq.stream(groqPrompt(prompt, options, groq.getOptions().getModel())));
                 }
-                return beforeFirstWord("Main model", () -> gemini.stream(prompt),
-                        () -> groq.stream(groqPrompt(prompt, options, groq.getOptions().getModel())));
+                return logRound(beforeFirstWord("Main model", () -> gemini.stream(prompt),
+                        () -> groq.stream(groqPrompt(prompt, options, groq.getOptions().getModel()))));
             }
 
             @Override
@@ -97,6 +100,41 @@ public class FallbackChatConfig {
                                 return Flux.defer(backup);
                             });
         });
+    }
+
+    private static Flux<ChatResponse> logRound(Flux<ChatResponse> responses) {
+        return Flux.defer(() -> {
+            long start = System.nanoTime();
+            AtomicReference<ChatResponse> last = new AtomicReference<>();
+            return responses
+                    .doOnNext(response -> {
+                        Usage usage = response.getMetadata().getUsage();
+                        Integer total = usage == null ? null : usage.getTotalTokens();
+                        if (last.get() == null || (total != null && total > 0)) {
+                            last.set(response);
+                        }
+                    })
+                    .doOnComplete(() -> logRound(last.get(), start));
+        });
+    }
+
+    private static ChatResponse logRound(ChatResponse response, long start) {
+        try {
+            long timeMs = (System.nanoTime() - start) / 1_000_000;
+            if (response == null) {
+                log.info("AI round: model=null, tokensIn=null, tokensOut=null, timeMs={}", timeMs);
+                return response;
+            }
+            Usage usage = response.getMetadata().getUsage();
+            log.info("AI round: model={}, tokensIn={}, tokensOut={}, timeMs={}",
+                    response.getMetadata().getModel(),
+                    usage == null ? null : usage.getPromptTokens(),
+                    usage == null ? null : usage.getCompletionTokens(),
+                    timeMs);
+        } catch (RuntimeException e) {
+            log.warn("Could not log AI round", e);
+        }
+        return response;
     }
 
     private static boolean hasText(ChatResponse response) {

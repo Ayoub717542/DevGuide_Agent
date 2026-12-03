@@ -12,7 +12,10 @@ import com.example.DevTutor.dto.user.UserResponse;
 import com.example.DevTutor.service.serviceInterface.UserServiceInterface;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -63,6 +66,13 @@ public class UserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disconnectGithub(Authentication authentication) {
         userServiceInterface.disconnectGithub(authentication.getName());
+    }
+
+    @PostMapping("/me/github/connect")
+    @PreAuthorize("hasAnyRole('USER','ADMIN')")
+    public ResponseEntity<Void> startGithubConnect(Authentication authentication) {
+        ResponseCookie cookie = userServiceInterface.startGithubConnect(authentication.getName());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie.toString()).build();
     }
 
     @GetMapping("/me/reviews")
