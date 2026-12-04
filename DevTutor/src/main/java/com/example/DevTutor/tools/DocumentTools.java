@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class DocumentTools {
 
+    public static final String FOUND_PARTS = "pdfFoundParts";
+
     private static final String SECTION_PROMPT = """
             Rewrite these PDF pages as one HTML section of a study document.
             Style: %s
@@ -222,6 +224,7 @@ public class DocumentTools {
             if (pieces.isEmpty()) {
                 return "No matching text was found in the uploaded PDF.";
             }
+            saveFoundParts(toolContext, pieces);
             String text = pieces.stream()
                     .map(piece -> "[Page " + piece.getMetadata().get("page_number") + "] " + piece.getText())
                     .collect(Collectors.joining("\n\n"));
@@ -230,6 +233,13 @@ public class DocumentTools {
         } catch (RuntimeException e) {
             log.warn("PDF search failed for conversation {}", conversationId, e);
             return "The PDF search failed. Please try again.";
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void saveFoundParts(ToolContext toolContext, List<Document> pieces) {
+        if (toolContext.getContext().get(FOUND_PARTS) instanceof List<?> found) {
+            ((List<Document>) found).addAll(pieces);
         }
     }
 

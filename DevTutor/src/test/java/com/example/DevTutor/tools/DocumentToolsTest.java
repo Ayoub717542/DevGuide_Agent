@@ -7,6 +7,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +41,22 @@ class DocumentToolsTest {
         assertEquals("webhooks", request.getValue().getQuery());
         assertEquals(4, request.getValue().getTopK());
         assertTrue(request.getValue().getFilterExpression().toString().contains("42"));
+    }
+
+    @Test
+    void searchSavesFoundPartsWithFileNameAndPages() {
+        Document part = new Document("Webhooks are signed.",
+                Map.of("filename", "paddle.pdf", "page_number", 3, "end_page_number", 4));
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(part));
+        List<Document> foundParts = new ArrayList<>();
+
+        tools.searchDocument("webhooks", new ToolContext(Map.of(
+                "conversationId", 42L, DocumentTools.FOUND_PARTS, foundParts)));
+
+        assertEquals(1, foundParts.size());
+        assertEquals("paddle.pdf", foundParts.getFirst().getMetadata().get("filename"));
+        assertEquals(3, foundParts.getFirst().getMetadata().get("page_number"));
+        assertEquals(4, foundParts.getFirst().getMetadata().get("end_page_number"));
     }
 
     @Test
