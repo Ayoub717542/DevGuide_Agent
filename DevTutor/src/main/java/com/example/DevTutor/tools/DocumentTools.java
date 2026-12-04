@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class DocumentTools {
 
+    public static final String FOUND_PARTS = "pdfFoundParts";
+
     private static final String SECTION_PROMPT = """
             Rewrite these PDF pages as one HTML section of a study document.
             Style: %s
@@ -196,6 +198,49 @@ public class DocumentTools {
         return text.isEmpty()
                 ? "No uploaded PDF text was found for pages " + fromPage + " to " + lastPage + "."
                 : text;
+    }
+
+    @Tool(description = """
+            Search the PDFs uploaded in this conversation by topic.
+            Use it when the student's question is about their PDF.
+            Returns the 4 most related parts with their page numbers.
+            """)
+    public String searchDocument(
+            @ToolParam(description = "What to look for, for example webhook signature")
+            String query,
+
+            ToolContext toolContext
+    ) {
+        if (toolContext == null || !(toolContext.getContext().get("conversationId") instanceof Long conversationId)) {
+            return "The PDF search is not available for this message.";
+        }
+        try {
+            List<Document> pieces = vectorStore.similaritySearch(SearchRequest.builder()
+                    .query(query)
+                    .topK(4)
+                    .filterExpression("conversationId == '" + conversationId + "'")
+                    .build());
+
+            if (pieces.isEmpty()) {
+                return "No matching text was found in the uploaded PDF.";
+            }
+            saveFoundParts(toolContext, pieces);
+            String text = pieces.stream()
+                    .map(piece -> "[Page " + piece.getMetadata().get("page_number") + "] " + piece.getText())
+                    .collect(Collectors.joining("\n\n"));
+            return UntrustedToolCallback.box(text);
+
+        } catch (RuntimeException e) {
+            log.warn("PDF search failed for conversation {}", conversationId, e);
+            return "The PDF search failed. Please try again.";
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void saveFoundParts(ToolContext toolContext, List<Document> pieces) {
+        if (toolContext.getContext().get(FOUND_PARTS) instanceof List<?> found) {
+            ((List<Document>) found).addAll(pieces);
+        }
     }
 
     @Tool(description = """

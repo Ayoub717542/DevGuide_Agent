@@ -35,6 +35,14 @@ class ChatServiceToolGroupsTest {
     @Test
     void everyOfferedGroupIsKnownToEnableTools() {
         assertEquals(EnableTools.GROUPS.keySet().stream().toList(),
-                ChatServiceImpl.offeredGroups(EnumSet.noneOf(Group.class), true));
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.UPLOADED_PDF), true));
+    }
+
+    @Test
+    void pdfPagesIsOfferedOnlyInAChatWithAPdf() {
+        assertEquals(List.of("github", "documents", "image", "pdf_pages"),
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7, Group.UPLOADED_PDF), false));
+        assertEquals(List.of("github", "documents", "image"),
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.CONTEXT7), false));
     }
 }
