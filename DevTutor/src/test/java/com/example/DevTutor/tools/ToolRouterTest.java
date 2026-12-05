@@ -81,7 +81,7 @@ class ToolRouterTest {
     void trelloWordsAttachNoToolsBecauseEnableToolsHandlesTrello() {
         assertEquals(ALWAYS, select("Show my Trello boards"));
         assertEquals(ALWAYS, select("Add a card for tomorrow"));
-        assertEquals(always(Group.DOCUMENTS), select("Make a PDF of my Trello board"));
+        assertEquals(ALWAYS, select("Make a PDF of my Trello board"));
         assertEquals(always(Group.GITHUB),
                 select("Create a Trello card for each open issue in spring-projects/spring-ai"));
     }
@@ -126,17 +126,19 @@ class ToolRouterTest {
     }
 
     @Test
-    void documentRequestsSelectDocuments() {
-        assertEquals(always(Group.DOCUMENTS), select("Create a PDF about Java loops"));
-        assertEquals(always(Group.DOCUMENTS), select("Make me a Word document about OOP"));
-        assertEquals(always(Group.DOCUMENTS), select("Can you give me a docx version?"));
-        assertEquals(always(Group.DOCUMENTS), select("I want a cheat sheet for Git commands"));
-        assertEquals(always(Group.DOCUMENTS), select("Make a printable worksheet on arrays"));
-        assertEquals(always(Group.DOCUMENTS), select("Save it as a file please"));
-        assertEquals(always(Group.DOCUMENTS), select("Export this lesson so I can download it"));
-        assertEquals(always(Group.DOCUMENTS), select("Write study notes on recursion that I can keep"));
-        assertEquals(always(Group.DOCUMENTS), select("Turn this into a document"));
-        assertEquals(always(Group.DOCUMENTS), select("Make a handout for my class"));
+    void documentWordsAttachNoToolsBecauseEnableToolsHandlesDocuments() {
+        assertEquals(ALWAYS, select("hi pdf"));
+        assertEquals(ALWAYS, select("Create a PDF about Java loops"));
+        assertEquals(ALWAYS, select("Make me a Word document about OOP"));
+        assertEquals(ALWAYS, select("Export this lesson so I can download it"));
+        assertEquals(ALWAYS, select("fais-moi un PDF sur les boucles"));
+    }
+
+    @Test
+    void uploadedPdfChatGetsOnlyPdfSearchForDocumentWords() {
+        assertEquals(always(Group.UPLOADED_PDF), ToolRouter.select(List.of("explain my pdf"), true));
+        assertEquals(always(Group.UPLOADED_PDF), ToolRouter.select(List.of("explain this pdf file"), true));
+        assertEquals(always(Group.UPLOADED_PDF), ToolRouter.select(List.of("summarize the document"), true));
     }
 
     @Test
@@ -158,13 +160,9 @@ class ToolRouterTest {
     }
 
     @Test
-    void documentAndImageFollowUpsKeepTheirTools() {
-        assertEquals(always(Group.DOCUMENTS),
-                select("Create a PDF about Java loops", "make it shorter", "add more examples"));
+    void imageFollowUpsKeepTheirTools() {
         assertEquals(always(Group.IMAGE),
                 select("Draw a cat programming in Java", "make it blue"));
-        assertEquals(ALWAYS,
-                select("Create a PDF about Java loops", "thanks", "what is a loop?", "show me an example"));
     }
 
     @Test

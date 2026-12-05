@@ -22,24 +22,6 @@ public final class ToolRouter {
 
     public static final Set<String> PDF_PAGES_TOOLS = Set.of("readDocument", "rewritePdf");
 
-    private static final List<Pattern> DOCUMENT_HINTS = patterns(
-            "\\bpdfs?\\b",
-            "\\bdocx?\\b",
-            "\\b(ms\\s*)?word\\s+(doc|docs|document|documents|file|files|format|version)\\b",
-            "\\bin\\s+word\\b",
-            "\\bdocuments?\\b",
-            "\\b(a|the|this|that|one|single)\\s+file\\b",
-            "\\bfile\\s+(for|about|with|of)\\b",
-            "\\bdownload(able|s|ed|ing)?\\b",
-            "\\bprint(able|\\s+out|\\s+it)\\b",
-            "\\bexport(s|ed|ing)?\\b",
-            "\\bhand-?outs?\\b",
-            "\\bcheat\\s*-?sheets?\\b",
-            "\\bworksheets?\\b",
-            "\\b(e-?book|booklet|brochure|leaflet|flyer|report|resume|cv)s?\\b",
-            "\\b(study|revision|lecture|course)\\s+notes\\b",
-            "\\b(save|send|give|turn|convert|put)\\s+(it|this|that|them|me)?\\s*(as|into|in)\\s+(a\\s+)?(file|document|pdf|word)\\b");
-
     private static final List<Pattern> IMAGE_HINTS = patterns(
             "\\b(draw|drew|drawn|drawing|drawings|sketch|sketches|paint|painting)\\b",
             "\\b(pictures?|pics?|images?|illustrations?|illustrate|artwork|art|photos?|photographs?)\\b",
@@ -95,9 +77,6 @@ public final class ToolRouter {
             }
             if (anyMatch(GITHUB_HINTS, message) || hasOwnerRepo(message)) {
                 groups.add(Group.GITHUB);
-            }
-            if (anyMatch(DOCUMENT_HINTS, message)) {
-                groups.add(Group.DOCUMENTS);
             }
             if (anyMatch(IMAGE_HINTS, message)) {
                 groups.add(Group.IMAGE);
