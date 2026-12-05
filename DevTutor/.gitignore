@@ -21,6 +21,7 @@ target/
 .env
 .claude/skills/senior-frontend/
 .claude/
+.agents/
 
 ### NetBeans ###
 /nbproject/private/

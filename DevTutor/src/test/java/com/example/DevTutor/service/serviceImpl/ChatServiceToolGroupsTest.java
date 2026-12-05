@@ -28,8 +28,8 @@ class ChatServiceToolGroupsTest {
     @Test
     void attachedGroupsAreNotOfferedAgain() {
         assertEquals(List.of("trello_summary", "trello_boards", "trello_cards", "trello_card_changes", "trello_board_changes",
-                        "trello_checklists", "trello_inbox", "trello_planner", "image"),
-                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.GITHUB, Group.DOCUMENTS), true));
+                        "trello_checklists", "trello_inbox", "trello_planner", "documents"),
+                ChatServiceImpl.offeredGroups(EnumSet.of(Group.LOCAL, Group.GITHUB, Group.IMAGE), true));
     }
 
     @Test

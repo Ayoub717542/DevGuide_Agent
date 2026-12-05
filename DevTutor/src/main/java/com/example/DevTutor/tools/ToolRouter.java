@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 public final class ToolRouter {
 
-    public enum Group { LOCAL, CONTEXT7, GITHUB, DOCUMENTS, IMAGE, UPLOADED_PDF }
+    public enum Group { LOCAL, CONTEXT7, GITHUB, IMAGE, UPLOADED_PDF }
 
     public static final int RECENT_USER_MESSAGES = 3;
 

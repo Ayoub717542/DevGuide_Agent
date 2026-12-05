@@ -501,9 +501,6 @@ public class ChatServiceImpl implements ChatService {
 
     private List<ToolCallback> localTools(Set<ToolRouter.Group> groups) {
         List<ToolCallback> tools = new ArrayList<>();
-        if (groups.contains(ToolRouter.Group.DOCUMENTS)) {
-            tools.addAll(documentTools(ToolRouter.DOCUMENT_TOOLS));
-        }
         if (groups.contains(ToolRouter.Group.UPLOADED_PDF)) {
             tools.addAll(documentTools(ToolRouter.UPLOADED_PDF_TOOLS));
         }
@@ -527,9 +524,7 @@ public class ChatServiceImpl implements ChatService {
         if (pro) {
             offered.addAll(EnableTools.TRELLO_TOOLS.keySet());
         }
-        if (!groups.contains(ToolRouter.Group.DOCUMENTS)) {
-            offered.add("documents");
-        }
+        offered.add("documents");
         if (!groups.contains(ToolRouter.Group.IMAGE)) {
             offered.add("image");
         }
